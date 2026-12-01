@@ -96,4 +96,4 @@ public:
 };
 
 using RecvEventQueue = ThreadQueue<RecvEvent, RECV_QUEUE_CAPACITY, EVENT_RESERVE>;
-using SendRequestQueue = ThreadQueue<SendRequest, SEND_QUEUE_CAPACITY>;
+using SendRequestQueue = ThreadQueue<SendRequest, SEND_QUEUE_CAPACITY, EVENT_RESERVE>;
