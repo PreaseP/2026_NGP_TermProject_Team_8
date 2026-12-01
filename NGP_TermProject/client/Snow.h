@@ -42,6 +42,7 @@ private:
     mutable GLuint tbo = 0;
     mutable GLuint alphaVBO = 0;
     mutable GLsizei totalVertexCount = 0;
+    mutable GLsizei outlineVertexCount = 0;
     mutable bool needsUpdate = true;
 
     mutable GLuint textureID = 0;

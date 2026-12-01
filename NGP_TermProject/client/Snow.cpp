@@ -249,6 +249,23 @@ void Snow::updateBuffers() const
     std::vector<glm::vec3> allVertices, allNormals;
     std::vector<glm::vec2> allTexCoords;
     std::vector<float> allAlphas;
+    std::vector<glm::vec3> outline;
+
+    auto addOutline = [&outline](const glm::vec3& center, float height) {
+        const glm::vec3 half = glm::vec3(BLOCK_SIZE, height, BLOCK_SIZE) * 0.5f + glm::vec3(0.004f);
+        for (int axis = 0; axis < 3; ++axis) {
+            for (int corner = 0; corner < 4; ++corner) {
+                glm::vec3 offset = -half;
+                const int first = (axis + 1) % 3;
+                const int second = (axis + 2) % 3;
+                if (corner & 1) offset[first] = half[first];
+                if (corner & 2) offset[second] = half[second];
+                outline.push_back(center + offset);
+                offset[axis] = half[axis];
+                outline.push_back(center + offset);
+            }
+        }
+    };
 
     for (const auto& pair : snowData) {
         int gridX = pair.first.first;
@@ -263,6 +280,7 @@ void Snow::updateBuffers() const
             BLOCK_SIZE, animData.currentHeight, BLOCK_SIZE,
             allVertices, allNormals, allTexCoords, allAlphas,
             animData.alphaValue);
+        addOutline(worldPos, animData.currentHeight);
     }
 
     // [11.26] 경기에서 받은 중심과 표시 높이로 기존 눈 블록을 만든다.
@@ -270,9 +288,15 @@ void Snow::updateBuffers() const
         generateSnowBlock(wall.center.x, wall.center.y, wall.center.z,
             BLOCK_SIZE, wall.height, BLOCK_SIZE,
             allVertices, allNormals, allTexCoords, allAlphas, 1.0f);
+        addOutline(wall.center, wall.height);
     }
 
     totalVertexCount = static_cast<GLsizei>(allVertices.size());
+    outlineVertexCount = static_cast<GLsizei>(outline.size());
+    allVertices.insert(allVertices.end(), outline.begin(), outline.end());
+    allNormals.resize(allVertices.size(), glm::vec3(0.0f, 1.0f, 0.0f));
+    allTexCoords.resize(allVertices.size(), glm::vec2(0.0f));
+    allAlphas.resize(allVertices.size(), 1.0f);
 
     if (totalVertexCount > 0) {
         glBindVertexArray(vao);
@@ -409,6 +433,17 @@ void Snow::render(GLuint shaderProgram) const
 
         glBindVertexArray(vao);
         glDrawArrays(GL_TRIANGLES, 0, totalVertexCount);
+
+        const GLint lightingLoc = glGetUniformLocation(shaderProgram, "lightingEnabled");
+        if (useTextureLoc != -1) glUniform1i(useTextureLoc, 0);
+        if (lightingLoc != -1) glUniform1i(lightingLoc, 0);
+        if (vColorLoc != -1) glUniform3f(vColorLoc, 0.35f, 0.42f, 0.52f);
+        glLineWidth(2.0f);
+        glDrawArrays(GL_LINES, totalVertexCount, outlineVertexCount);
+        glLineWidth(1.0f);
+        if (lightingLoc != -1) glUniform1i(lightingLoc, 1);
+        if (useTextureLoc != -1) glUniform1i(useTextureLoc, textureLoaded ? 1 : 0);
+        if (vColorLoc != -1) glUniform3f(vColorLoc, 1.0f, 1.0f, 1.0f);
         glBindVertexArray(0);
 
         glDisable(GL_BLEND);

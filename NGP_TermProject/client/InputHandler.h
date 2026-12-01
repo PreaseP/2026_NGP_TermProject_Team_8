@@ -33,6 +33,7 @@ private:
     unsigned char previousKeys = 0; // [11.6] 마지막으로 보낸 이동 방향 기록
     bool attackPressed = false; // [11.6] 공격 버튼을 누르고 있는지 기록
     std::chrono::steady_clock::time_point chargeStartTime{};
+    std::chrono::steady_clock::time_point lastThrowTime{};
     char nameBuffer[MAX_NAME_LEN]{}; // [11.6] 입력할 닉네임.
     int nameLength = 0; // [11.6] 입력한 닉네임의 글자 수
     char serverAddress[16] = "127.0.0.1";

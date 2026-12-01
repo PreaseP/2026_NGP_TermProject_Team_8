@@ -128,6 +128,7 @@ void InputHandler::OnMouse(int button, int state)
 
     if (state == GLUT_DOWN) {
         if (attackPressed) return; // 이미 차징을 등록했으면 같은 요청을 보내지 않는다.
+        if (std::chrono::steady_clock::now() - lastThrowTime < std::chrono::milliseconds(300)) return;
 
         C2S_ChargeStart request{};
         request.type = C2S_CHARGE_START;
@@ -143,7 +144,7 @@ void InputHandler::OnMouse(int button, int state)
     attackPressed = false; // 버튼을 뗐으므로 다음 클릭을 받을 수 있게 한다.
     C2S_Throw request{};
     request.type = C2S_THROW;
-    game->QueueRequest(&request, sizeof(request));
+    if (game->QueueRequest(&request, sizeof(request))) lastThrowTime = std::chrono::steady_clock::now();
 }
 
 bool InputHandler::TryGetChargeSeconds(float& seconds) const
@@ -177,4 +178,5 @@ void InputHandler::Reset()
     moveKeys = 0;
     previousKeys = 0;
     attackPressed = false;
+    lastThrowTime = {};
 }

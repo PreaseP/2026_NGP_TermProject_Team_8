@@ -1,6 +1,7 @@
 ﻿#include "GameClient.h"
 
 #include <cstddef>
+#include <timeapi.h>
 #include <cmath>
 #include <cstring> // [11.6] 닉네임을 패킷에 복사한다.
 #include <Windows.h>
@@ -37,7 +38,7 @@ bool GameClient::Init(const char* ip)
     }
 
     inputHandler.SetServerAddress(serverIp.c_str());
-    lastTickMs = GetTickCount64();
+    lastTickMs = timeGetTime();
     currentState = CLIENT_LOGIN;
     mySessionId = -1;
     myRoomId = -1;
@@ -139,7 +140,7 @@ void GameClient::HandleDisconnect()
 // [11.6] 지금은 기존 통신 처리를 한 번 진행한다.
 void GameClient::Tick()
 {
-    const ULONGLONG now = GetTickCount64();
+    const ULONGLONG now = timeGetTime();
     const float dt = static_cast<float>(now - lastTickMs) / 1000.0f;
     lastTickMs = now;
 
@@ -472,11 +473,12 @@ void GameClient::ApplyWorldPacket(const unsigned char* packet)
             ClientObject wall{};
             wall.objectId = added.object_id;
             wall.type = OBJ_SNOW_WALL;
-            wall.height = added.height;
-            wall.targetHeight = added.height; // [11.26] 처음에는 현재 높이와 목표 높이가 같다.
-            wall.startHeight = added.height;
+            wall.height = 0.0f;
+            wall.targetHeight = added.height;
+            wall.startHeight = 0.0f;
+            wall.lerpT = 0.0f;
             wall.wallBaseY = added.y - added.height * 0.5f; // [11.26] 중심에서 높이의 절반을 빼면 밑면이다.
-            wall.renderPos = glm::vec3(added.x, added.y, added.z);
+            wall.renderPos = glm::vec3(added.x, wall.wallBaseY, added.z);
             wall.prevPos = wall.renderPos;
             wall.targetPos = wall.renderPos;
             objects[wall.objectId] = wall;

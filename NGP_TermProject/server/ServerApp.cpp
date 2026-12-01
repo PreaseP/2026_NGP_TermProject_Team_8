@@ -6,6 +6,7 @@
 namespace {
 	SRWLOCK consoleHandlerLock = SRWLOCK_INIT;
 	ServerApp* activeApp = nullptr;
+	HANDLE shutdownDone = nullptr;
 }
 
 bool ServerApp::Init(unsigned short port)
@@ -48,6 +49,14 @@ int ServerApp::Run()
 		return EXIT_FAILURE;
 	}
 
+	if (shutdownDone == nullptr) {
+		shutdownDone = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+		if (shutdownDone == nullptr) {
+			return EXIT_FAILURE;
+		}
+	}
+	ResetEvent(shutdownDone);
+
 	gameThreadHandle = CreateThread(nullptr, 0, GameServer::ThreadEntry, &game, 0, nullptr);
 	if (gameThreadHandle == nullptr) {
 		return EXIT_FAILURE;
@@ -72,7 +81,9 @@ int ServerApp::Run()
 
 BOOL WINAPI ServerApp::ConsoleHandler(DWORD ctrlType)
 {
-	if (ctrlType != CTRL_C_EVENT && ctrlType != CTRL_BREAK_EVENT) {
+	const bool closing = ctrlType == CTRL_CLOSE_EVENT
+		|| ctrlType == CTRL_LOGOFF_EVENT || ctrlType == CTRL_SHUTDOWN_EVENT;
+	if (ctrlType != CTRL_C_EVENT && ctrlType != CTRL_BREAK_EVENT && !closing) {
 		return FALSE;
 	}
 
@@ -82,6 +93,9 @@ BOOL WINAPI ServerApp::ConsoleHandler(DWORD ctrlType)
 		activeApp->network.Stop();
 	}
 	ReleaseSRWLockShared(&consoleHandlerLock);
+	if (handled && closing) {
+		WaitForSingleObject(shutdownDone, 4000);
+	}
 	return handled ? TRUE : FALSE;
 }
 
@@ -106,6 +120,9 @@ void ServerApp::Shutdown()
 	CloseHandle(stopEvent);
 	stopEvent = nullptr;
 	WSACleanup();
+	if (shutdownDone != nullptr) {
+		SetEvent(shutdownDone);
+	}
 
 	AcquireSRWLockExclusive(&consoleHandlerLock);
 	const bool registered = activeApp == this;

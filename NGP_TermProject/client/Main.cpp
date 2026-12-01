@@ -31,6 +31,8 @@
 #include "KeyManager.h"
 #include "title.h"
 #include "finish.h"
+#include <timeapi.h>
+#pragma comment(lib, "winmm.lib")
 
 #define WinX 1280
 #define WinY 720
@@ -376,8 +378,10 @@ int main(int argc, char** argv)
 	glutPassiveMotionFunc(OnMouseMove);
 	glutMotionFunc(OnMouseMove); // [11.12] 누른 채 움직일 때도 위치 갱신
 	glutEntryFunc(OnMouseEnterLeave);
+	timeBeginPeriod(1);
 	glutTimerFunc(16, TimerFunction, 1);
 	glutMainLoop();
+	timeEndPeriod(1);
 
 	return 0;
 }
@@ -1328,6 +1332,26 @@ static LandingMarker PredictSnowballMarker(const ClientObject& player, int slot,
         previous = position;
         velocity.y += gravity * step;
         position += velocity * step;
+
+        const int gx = static_cast<int>(std::floor(position.x / BLOCK_SIZE + 0.5f));
+        const int gz = static_cast<int>(std::floor(position.z / BLOCK_SIZE + 0.5f));
+        if (gx >= 0 && gx < MAP_WIDTH && gz >= 0 && gz < MAP_DEPTH) {
+            const ClientObject* wall = gameClient.GetObject(OBJ_ID_SNOW_WALL_START + gx * 100 + gz);
+            if (wall != nullptr && wall->type == OBJ_SNOW_WALL && position.y <= groundY + wall->targetHeight) {
+                const float top = groundY + wall->targetHeight;
+                const float faceZ = (gz - 0.5f * forward) * BLOCK_SIZE;
+                if ((previous.z - faceZ) * forward < 0.0f) {
+                    const float t = (faceZ - previous.z) / (position.z - previous.z);
+                    const float faceY = glm::mix(previous.y, position.y, t);
+                    if (faceY <= top) {
+                        return { glm::vec3(position.x, faceY, faceZ - markerOffset * forward),
+                            -forward * glm::half_pi<float>() };
+                    }
+                }
+                const float t = previous.y > top ? (top - previous.y) / (position.y - previous.y) : 1.0f;
+                return { glm::vec3(position.x, top + markerOffset, glm::mix(previous.z, position.z, t)), 0.0f };
+            }
+        }
 
         // 벽을 넘은 한 틱 안에서 벽에 닿는 순간의 높이를 구한다.
         if ((previous.z - wallZ) * forward < 0.0f && (position.z - wallZ) * forward >= 0.0f) {

@@ -25,9 +25,9 @@ bool NetworkServer::Init(unsigned short port, RecvEventQueue* recvQueue, SendReq
 	address.sin_addr.s_addr = htonl(INADDR_ANY);
 	address.sin_port = htons(port);
 
-	const int reuseAddress = 1;
-	if (setsockopt(newListenSocket, SOL_SOCKET, SO_REUSEADDR,
-			reinterpret_cast<const char*>(&reuseAddress), sizeof(reuseAddress)) == SOCKET_ERROR
+	const int exclusiveAddress = 1;
+	if (setsockopt(newListenSocket, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+			reinterpret_cast<const char*>(&exclusiveAddress), sizeof(exclusiveAddress)) == SOCKET_ERROR
 		|| bind(newListenSocket, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == SOCKET_ERROR
 		|| listen(newListenSocket, MAX_CONNECTIONS) == SOCKET_ERROR
 		|| !NetUtil::ConfigureSocket(newListenSocket, false)) {
@@ -133,7 +133,7 @@ void NetworkServer::RunLoop()
 void NetworkServer::ProcessSendQueue()
 {
 	SendRequest request{};
-	for (int i = 0; i < SEND_QUEUE_CAPACITY && running.load(); ++i) {
+	for (int i = 0; i < SEND_QUEUE_CAPACITY; ++i) {
 		if (!sendQueue->TryDequeue(&request)) {
 			break;
 		}
@@ -266,8 +266,33 @@ void NetworkServer::Close()
 {
 	Stop();
 
+	if (sendQueue != nullptr) {
+		const ULONGLONG deadline = GetTickCount64() + 500;
+		bool pending = true;
+		while (pending && GetTickCount64() < deadline) {
+			ProcessSendQueue();
+			pending = false;
+			for (NetSession& session : sessions) {
+				if (!session.inUse) {
+					continue;
+				}
+				const NET_RESULT result = session.FlushSendBuffer();
+				if (result == NET_CLOSED || result == NET_ERROR) {
+					DisconnectClient(&session);
+				}
+				else if (result == NET_WOULD_BLOCK) {
+					pending = true;
+				}
+			}
+			if (pending) {
+				Sleep(1);
+			}
+		}
+	}
+
 	for (NetSession& session : sessions) {
 		if (session.socket != INVALID_SOCKET) {
+			shutdown(session.socket, SD_SEND);
 			closesocket(session.socket);
 		}
 		session = NetSession{};

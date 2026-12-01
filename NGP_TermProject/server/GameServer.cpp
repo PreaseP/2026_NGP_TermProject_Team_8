@@ -1,5 +1,6 @@
 ﻿#include "GameServer.h"
 #include <timeapi.h>
+#include <chrono>
 
 #pragma comment(lib, "winmm.lib")
 
@@ -10,19 +11,20 @@ DWORD WINAPI GameServer::ThreadEntry(LPVOID param)
         return 1;
 
     timeBeginPeriod(1);
-    ULONGLONG lastTick = GetTickCount64();
+    auto lastTick = std::chrono::steady_clock::now();
 
     while (WaitForSingleObject(gameServer->server.stopEvent, 1) == WAIT_TIMEOUT) {
         gameServer->ProcessRecvEvents();
 
-        const ULONGLONG now = GetTickCount64();
-        if (now - lastTick < TICK_MS)
+        const auto tickTime = std::chrono::steady_clock::now();
+        if (tickTime - lastTick < std::chrono::milliseconds(TICK_MS))
             continue;
 
-        float dt = static_cast<float>(now - lastTick) / 1000.0f;
+        float dt = std::chrono::duration<float>(tickTime - lastTick).count();
         if (dt > MAX_DT)
             dt = MAX_DT;
-        lastTick = now;
+        lastTick = tickTime;
+        const ULONGLONG now = GetTickCount64();
 
         for (Room& room : gameServer->rooms)
             room.Update(now, dt);
