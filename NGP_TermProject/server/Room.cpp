@@ -62,6 +62,7 @@ bool Room::StartGame(ULONGLONG now)
     }
 
     Broadcast(&result);
+    server->SendRoomList(INVALID_ID);
     return true;
 }
 
