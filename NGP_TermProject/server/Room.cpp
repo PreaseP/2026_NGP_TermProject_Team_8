@@ -403,93 +403,100 @@ void Room::UpdateSnowballs(ULONGLONG now, float dt)
 
         snowball.lifeTime += dt;
         snowball.vel.y += GRAVITY * dt;
-        const glm::vec3 prevPos = snowball.pos;
-        snowball.pos += snowball.vel * dt;
 
         if (snowball.lifeTime >= SNOWBALL_LIFETIME) {
             RemoveSnowball(snowball);
             continue;
         }
 
-        bool hit = false;
-        for (int slot = 0; slot < MAX_ROOM_PLAYERS; ++slot) {
-            if (slot == snowball.ownerSlot || playerSessionIds[slot] == INVALID_ID)
-                continue;
-            if (!CheckSnowballHit(snowball, players[slot]))
-                continue;
+        const glm::vec3 startPos = snowball.pos;
+        const glm::vec3 movement = snowball.vel * dt;
+        // [12.07] 이동 경로를 눈덩이 지름 이하로 나눠 충돌을 검사한다.
+        const int segments = (std::max)(1, static_cast<int>(std::ceil(
+            glm::length(movement) / (2.0f * SNOWBALL_RADIUS))));
+        for (int segment = 1; segment <= segments; ++segment) {
+            const glm::vec3 prevPos = snowball.pos;
+            snowball.pos = startPos + movement * (static_cast<float>(segment) / segments);
 
-            const bool powered = snowball.powered;
-            RemoveSnowball(snowball);
-            ApplyHit(slot, powered, now);
-            hit = true;
-            break;
-        }
-        if (hit) {
-            if (state != ROOM_PLAYING)
-                return;
-            continue;
-        }
+            for (int slot = 0; slot < MAX_ROOM_PLAYERS; ++slot) {
+                if (slot == snowball.ownerSlot || playerSessionIds[slot] == INVALID_ID)
+                    continue;
+                if (!CheckSnowballHit(snowball, players[slot]))
+                    continue;
 
-        if (snowball.pos.x < PLAY_MIN_X || snowball.pos.x > PLAY_MAX_X
-            || snowball.pos.z < PLAY_MIN_Z[0] || snowball.pos.z > PLAY_MAX_Z[1]) {
-            const bool behindFront = snowball.pos.z < PLAY_MIN_Z[0];
-            const bool behindBack = snowball.pos.z > PLAY_MAX_Z[1];
-            const float backZ = behindFront ? 0.0f : (MAP_DEPTH - 1) * BLOCK_SIZE;
-            const bool hitBackWall = (behindFront || behindBack)
-                && snowball.pos.y >= GROUND_TOP && snowball.pos.y <= BACK_WALL_TOP;
-
-            int wallX, wallZ;
-            const bool addSnow = hitBackWall && WorldToGrid(snowball.pos.x, backZ, &wallX, &wallZ);
-            RemoveSnowball(snowball);
-            if (addSnow)
-                AddSnowWall(wallX, wallZ);
-            continue;
-        }
-
-        int gx, gz;
-        if (!WorldToGrid(snowball.pos.x, snowball.pos.z, &gx, &gz)) {
-            RemoveSnowball(snowball);
-            continue;
-        }
-
-        const bool hitWall = wallHeight[gx][gz] > 0.0f && snowball.pos.y <= GROUND_TOP + wallHeight[gx][gz];
-        const bool onGround = (snowball.pos.z >= PLAY_MIN_Z[0] && snowball.pos.z <= PLAY_MAX_Z[0])
-            || (snowball.pos.z >= PLAY_MIN_Z[1] && snowball.pos.z <= PLAY_MAX_Z[1]);
-        if (!onGround && snowball.pos.y < 0.0f) {
-            RemoveSnowball(snowball);
-            continue;
-        }
-
-        const bool hitGround = onGround && snowball.pos.y <= GROUND_TOP;
-        if (hitWall || hitGround) {
-            int targetX = gx;
-            int targetZ = gz;
-
-            int prevX, prevZ;
-            if (hitWall && wallHeight[gx][gz] >= WALL_BLOCK_HEIGHT
-                && WorldToGrid(prevPos.x, prevPos.z, &prevX, &prevZ) && (prevX != gx || prevZ != gz)) {
-                const int dirX = gx > prevX ? 1 : -1;
-                const int dirZ = gz > prevZ ? 1 : -1;
-                const float enterX = prevX == gx ? 0.0f
-                    : ((gx - dirX * 0.5f) * BLOCK_SIZE - prevPos.x) / (snowball.pos.x - prevPos.x);
-                const float enterZ = prevZ == gz ? 0.0f
-                    : ((gz - dirZ * 0.5f) * BLOCK_SIZE - prevPos.z) / (snowball.pos.z - prevPos.z);
-                const float enterY = prevPos.y + (snowball.pos.y - prevPos.y) * (std::max)(enterX, enterZ);
-
-                if (enterY <= GROUND_TOP + wallHeight[gx][gz]) {
-                    if (enterX > enterZ)
-                        targetX = gx - dirX;
-                    else
-                        targetZ = gz - dirZ;
-                }
+                const bool powered = snowball.powered;
+                RemoveSnowball(snowball);
+                ApplyHit(slot, powered, now);
+                break;
+            }
+            if (!snowball.active) {
+                if (state != ROOM_PLAYING)
+                    return;
+                break;
             }
 
-            RemoveSnowball(snowball);
-            AddSnowWall(targetX, targetZ);
-            continue;
+            if (snowball.pos.x < PLAY_MIN_X || snowball.pos.x > PLAY_MAX_X
+                || snowball.pos.z < PLAY_MIN_Z[0] || snowball.pos.z > PLAY_MAX_Z[1]) {
+                const bool behindFront = snowball.pos.z < PLAY_MIN_Z[0];
+                const bool behindBack = snowball.pos.z > PLAY_MAX_Z[1];
+                const float backZ = behindFront ? 0.0f : (MAP_DEPTH - 1) * BLOCK_SIZE;
+                const bool hitBackWall = (behindFront || behindBack)
+                    && snowball.pos.y >= GROUND_TOP && snowball.pos.y <= BACK_WALL_TOP;
+
+                int wallX, wallZ;
+                const bool addSnow = hitBackWall && WorldToGrid(snowball.pos.x, backZ, &wallX, &wallZ);
+                RemoveSnowball(snowball);
+                if (addSnow)
+                    AddSnowWall(wallX, wallZ);
+                break;
+            }
+
+            int gx, gz;
+            if (!WorldToGrid(snowball.pos.x, snowball.pos.z, &gx, &gz)) {
+                RemoveSnowball(snowball);
+                break;
+            }
+
+            const bool hitWall = wallHeight[gx][gz] > 0.0f && snowball.pos.y <= GROUND_TOP + wallHeight[gx][gz];
+            const bool onGround = (snowball.pos.z >= PLAY_MIN_Z[0] && snowball.pos.z <= PLAY_MAX_Z[0])
+                || (snowball.pos.z >= PLAY_MIN_Z[1] && snowball.pos.z <= PLAY_MAX_Z[1]);
+            if (!onGround && snowball.pos.y < 0.0f) {
+                RemoveSnowball(snowball);
+                break;
+            }
+
+            const bool hitGround = onGround && snowball.pos.y <= GROUND_TOP;
+            if (hitWall || hitGround) {
+                int targetX = gx;
+                int targetZ = gz;
+
+                int prevX, prevZ;
+                if (hitWall && wallHeight[gx][gz] >= WALL_BLOCK_HEIGHT
+                    && WorldToGrid(prevPos.x, prevPos.z, &prevX, &prevZ) && (prevX != gx || prevZ != gz)) {
+                    const int dirX = gx > prevX ? 1 : -1;
+                    const int dirZ = gz > prevZ ? 1 : -1;
+                    const float enterX = prevX == gx ? 0.0f
+                        : ((gx - dirX * 0.5f) * BLOCK_SIZE - prevPos.x) / (snowball.pos.x - prevPos.x);
+                    const float enterZ = prevZ == gz ? 0.0f
+                        : ((gz - dirZ * 0.5f) * BLOCK_SIZE - prevPos.z) / (snowball.pos.z - prevPos.z);
+                    const float enterY = prevPos.y + (snowball.pos.y - prevPos.y) * (std::max)(enterX, enterZ);
+
+                    if (enterY <= GROUND_TOP + wallHeight[gx][gz]) {
+                        if (enterX > enterZ)
+                            targetX = gx - dirX;
+                        else
+                            targetZ = gz - dirZ;
+                    }
+                }
+
+                RemoveSnowball(snowball);
+                AddSnowWall(targetX, targetZ);
+                break;
+            }
         }
 
-        SendMoveObject(snowball.objectId, snowball.pos);
+        if (snowball.active)
+            SendMoveObject(snowball.objectId, snowball.pos);
     }
 }
 
