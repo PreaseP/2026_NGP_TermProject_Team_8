@@ -418,46 +418,110 @@ void Room::UpdateSnowballs(ULONGLONG now, float dt)
             const glm::vec3 prevPos = snowball.pos;
             snowball.pos = startPos + movement * (static_cast<float>(segment) / segments);
 
+            int hitSlot = INVALID_ID;
             for (int slot = 0; slot < MAX_ROOM_PLAYERS; ++slot) {
                 if (slot == snowball.ownerSlot || playerSessionIds[slot] == INVALID_ID)
                     continue;
-                if (!CheckSnowballHit(snowball, players[slot]))
-                    continue;
+                if (CheckSnowballHit(snowball, players[slot])) {
+                    hitSlot = slot;
+                    break;
+                }
+            }
 
+            const bool outside = snowball.pos.x < PLAY_MIN_X || snowball.pos.x > PLAY_MAX_X
+                || snowball.pos.z < PLAY_MIN_Z[0] || snowball.pos.z > PLAY_MAX_Z[1];
+            int gx, gz;
+            const bool inGrid = !outside && WorldToGrid(snowball.pos.x, snowball.pos.z, &gx, &gz);
+            int wallX = INVALID_ID;
+            int wallZ = INVALID_ID;
+            if (inGrid) {
+                // [12.07] 눈덩이 반지름이 닿는 칸까지 검사한다.
+                const float halfBlock = BLOCK_SIZE * 0.5f;
+                const float offsetX = snowball.pos.x - gx * BLOCK_SIZE;
+                const float offsetZ = snowball.pos.z - gz * BLOCK_SIZE;
+                const int firstX = gx > 0 && offsetX - SNOWBALL_RADIUS <= -halfBlock ? gx - 1 : gx;
+                const int lastX = gx + 1 < MAP_WIDTH && offsetX + SNOWBALL_RADIUS >= halfBlock ? gx + 1 : gx;
+                const int firstZ = gz > 0 && offsetZ - SNOWBALL_RADIUS <= -halfBlock ? gz - 1 : gz;
+                const int lastZ = gz + 1 < MAP_DEPTH && offsetZ + SNOWBALL_RADIUS >= halfBlock ? gz + 1 : gz;
+
+                const float radiusSq = SNOWBALL_RADIUS * SNOWBALL_RADIUS;
+                float closestDistanceSq = radiusSq;
+                glm::vec3 playerContact{};
+                bool foundPlayerContact = false;
+                for (int x = firstX; x <= lastX; ++x) {
+                    for (int z = firstZ; z <= lastZ; ++z) {
+                        const float height = wallHeight[x][z];
+                        if (height <= 0.0f)
+                            continue;
+
+                        const glm::vec3 wallMin(x * BLOCK_SIZE - halfBlock, GROUND_TOP, z * BLOCK_SIZE - halfBlock);
+                        const glm::vec3 wallMax(x * BLOCK_SIZE + halfBlock, GROUND_TOP + height, z * BLOCK_SIZE + halfBlock);
+                        const glm::vec3 diff = snowball.pos - glm::clamp(snowball.pos, wallMin, wallMax);
+                        float distanceSq = glm::dot(diff, diff);
+                        if (distanceSq > radiusSq)
+                            continue;
+
+                        if (hitSlot != INVALID_ID) {
+                            // [12.07] 플레이어에게 처음 닿는 지점에서 벽에도 닿았는지 확인한다.
+                            if (!foundPlayerContact) {
+                                Snowball probe = snowball;
+                                const glm::vec3 step = snowball.pos - prevPos;
+                                float beforeHit = 0.0f;
+                                float afterHit = 1.0f;
+                                for (int i = 0; i < 10; ++i) {
+                                    const float middle = (beforeHit + afterHit) * 0.5f;
+                                    probe.pos = prevPos + step * middle;
+                                    if (CheckSnowballHit(probe, players[hitSlot]))
+                                        afterHit = middle;
+                                    else
+                                        beforeHit = middle;
+                                }
+                                playerContact = prevPos + step * afterHit;
+                                foundPlayerContact = true;
+                            }
+                            const glm::vec3 contactDiff = playerContact - glm::clamp(playerContact, wallMin, wallMax);
+                            distanceSq = glm::dot(contactDiff, contactDiff);
+                        }
+
+                        if (distanceSq <= closestDistanceSq) {
+                            closestDistanceSq = distanceSq;
+                            wallX = x;
+                            wallZ = z;
+                        }
+                    }
+                }
+            }
+
+            if (hitSlot != INVALID_ID && wallX == INVALID_ID) {
                 const bool powered = snowball.powered;
                 RemoveSnowball(snowball);
-                ApplyHit(slot, powered, now);
-                break;
-            }
-            if (!snowball.active) {
+                ApplyHit(hitSlot, powered, now);
                 if (state != ROOM_PLAYING)
                     return;
                 break;
             }
 
-            if (snowball.pos.x < PLAY_MIN_X || snowball.pos.x > PLAY_MAX_X
-                || snowball.pos.z < PLAY_MIN_Z[0] || snowball.pos.z > PLAY_MAX_Z[1]) {
+            if (outside) {
                 const bool behindFront = snowball.pos.z < PLAY_MIN_Z[0];
                 const bool behindBack = snowball.pos.z > PLAY_MAX_Z[1];
                 const float backZ = behindFront ? 0.0f : (MAP_DEPTH - 1) * BLOCK_SIZE;
                 const bool hitBackWall = (behindFront || behindBack)
                     && snowball.pos.y >= GROUND_TOP && snowball.pos.y <= BACK_WALL_TOP;
 
-                int wallX, wallZ;
-                const bool addSnow = hitBackWall && WorldToGrid(snowball.pos.x, backZ, &wallX, &wallZ);
+                int backX, backGridZ;
+                const bool addSnow = hitBackWall && WorldToGrid(snowball.pos.x, backZ, &backX, &backGridZ);
                 RemoveSnowball(snowball);
                 if (addSnow)
-                    AddSnowWall(wallX, wallZ);
+                    AddSnowWall(backX, backGridZ);
                 break;
             }
 
-            int gx, gz;
-            if (!WorldToGrid(snowball.pos.x, snowball.pos.z, &gx, &gz)) {
+            if (!inGrid) {
                 RemoveSnowball(snowball);
                 break;
             }
 
-            const bool hitWall = wallHeight[gx][gz] > 0.0f && snowball.pos.y <= GROUND_TOP + wallHeight[gx][gz];
+            const bool hitWall = wallX != INVALID_ID;
             const bool onGround = (snowball.pos.z >= PLAY_MIN_Z[0] && snowball.pos.z <= PLAY_MAX_Z[0])
                 || (snowball.pos.z >= PLAY_MIN_Z[1] && snowball.pos.z <= PLAY_MAX_Z[1]);
             if (!onGround && snowball.pos.y < 0.0f) {
@@ -467,25 +531,36 @@ void Room::UpdateSnowballs(ULONGLONG now, float dt)
 
             const bool hitGround = onGround && snowball.pos.y <= GROUND_TOP;
             if (hitWall || hitGround) {
-                int targetX = gx;
-                int targetZ = gz;
+                int targetX = hitWall ? wallX : gx;
+                int targetZ = hitWall ? wallZ : gz;
 
                 int prevX, prevZ;
-                if (hitWall && wallHeight[gx][gz] >= WALL_BLOCK_HEIGHT
-                    && WorldToGrid(prevPos.x, prevPos.z, &prevX, &prevZ) && (prevX != gx || prevZ != gz)) {
-                    const int dirX = gx > prevX ? 1 : -1;
-                    const int dirZ = gz > prevZ ? 1 : -1;
-                    const float enterX = prevX == gx ? 0.0f
-                        : ((gx - dirX * 0.5f) * BLOCK_SIZE - prevPos.x) / (snowball.pos.x - prevPos.x);
-                    const float enterZ = prevZ == gz ? 0.0f
-                        : ((gz - dirZ * 0.5f) * BLOCK_SIZE - prevPos.z) / (snowball.pos.z - prevPos.z);
-                    const float enterY = prevPos.y + (snowball.pos.y - prevPos.y) * (std::max)(enterX, enterZ);
+                if (hitWall && wallHeight[wallX][wallZ] >= WALL_BLOCK_HEIGHT) {
+                    const float wallTop = GROUND_TOP + wallHeight[wallX][wallZ];
+                    if (wallX != gx || wallZ != gz) {
+                        if (snowball.pos.y <= wallTop) {
+                            const float sideX = std::abs(snowball.pos.x - wallX * BLOCK_SIZE);
+                            const float sideZ = std::abs(snowball.pos.z - wallZ * BLOCK_SIZE);
+                            if (sideX > sideZ)
+                                targetX = gx;
+                            else
+                                targetZ = gz;
+                        }
+                    } else if (WorldToGrid(prevPos.x, prevPos.z, &prevX, &prevZ) && (prevX != gx || prevZ != gz)) {
+                        const int dirX = gx > prevX ? 1 : -1;
+                        const int dirZ = gz > prevZ ? 1 : -1;
+                        const float enterX = prevX == gx ? 0.0f
+                            : ((gx - dirX * 0.5f) * BLOCK_SIZE - prevPos.x) / (snowball.pos.x - prevPos.x);
+                        const float enterZ = prevZ == gz ? 0.0f
+                            : ((gz - dirZ * 0.5f) * BLOCK_SIZE - prevPos.z) / (snowball.pos.z - prevPos.z);
+                        const float enterY = prevPos.y + (snowball.pos.y - prevPos.y) * (std::max)(enterX, enterZ);
 
-                    if (enterY <= GROUND_TOP + wallHeight[gx][gz]) {
-                        if (enterX > enterZ)
-                            targetX = gx - dirX;
-                        else
-                            targetZ = gz - dirZ;
+                        if (enterY <= wallTop) {
+                            if (enterX > enterZ)
+                                targetX = gx - dirX;
+                            else
+                                targetZ = gz - dirZ;
+                        }
                     }
                 }
 
