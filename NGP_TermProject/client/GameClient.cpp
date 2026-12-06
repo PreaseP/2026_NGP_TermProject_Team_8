@@ -799,6 +799,7 @@ void GameClient::ProcessPacket(const unsigned char* packet)
             nameErrorEffect = true; // [11.7] 서버가 닉네임을 거절한 경우도 표시한다.
         }
         else if (result.result == LOGIN_SERVER_FULL) {
+            HandleDisconnect();
             errorMessage = "Server is full. Please try again later.";
         }
         else {
