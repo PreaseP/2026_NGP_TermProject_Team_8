@@ -86,9 +86,11 @@ void NetworkServer::RunLoop()
 
 		const int readyCount = WSAPoll(pollSockets, socketCount, POLL_TIMEOUT_MS);
 		if (readyCount == SOCKET_ERROR) {
-			std::fprintf(stderr, "WSAPoll failed: %d\n", WSAGetLastError());
+			const int error = WSAGetLastError();
+			std::fprintf(stderr, "WSAPoll failed: %d\n", error);
 			Stop();
-			break;
+			WSASetLastError(error);
+			return;
 		}
 
 		if (!running.load()) {
@@ -103,7 +105,8 @@ void NetworkServer::RunLoop()
 		if (listenEvents & (socketErrors | POLLHUP)) {
 			std::fprintf(stderr, "Listening socket failed (poll flags: %d).\n", listenEvents);
 			Stop();
-			break;
+			WSASetLastError((listenEvents & POLLNVAL) ? WSAENOTSOCK : WSAECONNABORTED);
+			return;
 		}
 
 		if ((listenEvents & POLLRDNORM) && running.load()) {
@@ -139,6 +142,8 @@ void NetworkServer::RunLoop()
 			}
 		}
 	}
+
+	WSASetLastError(0);
 }
 
 void NetworkServer::ProcessSendQueue()

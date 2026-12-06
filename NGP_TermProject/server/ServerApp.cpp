@@ -76,7 +76,8 @@ int ServerApp::Run()
 
 	std::puts("Server started. Press Ctrl+C to stop.");
 	network.RunLoop();
-	return EXIT_SUCCESS;
+	// RunLoop leaves the final Winsock status on this thread.
+	return WSAGetLastError() == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
 BOOL WINAPI ServerApp::ConsoleHandler(DWORD ctrlType)
