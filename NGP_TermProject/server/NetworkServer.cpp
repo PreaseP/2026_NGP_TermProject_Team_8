@@ -51,7 +51,15 @@ void NetworkServer::RunLoop()
 		ProcessSendQueue();
 
 		for (NetSession& session : sessions) {
-			if (session.inUse && session.recvStalled) {
+			if (!session.inUse)
+				continue;
+
+			if (session.socket == INVALID_SOCKET) {
+				DisconnectClient(&session);
+				continue;
+			}
+
+			if (session.recvStalled) {
 				const NET_RESULT result = session.ReceivePackets(recvQueue, false);
 				if (result == NET_ERROR || result == NET_CLOSED) {
 					DisconnectClient(&session);
@@ -65,8 +73,11 @@ void NetworkServer::RunLoop()
 		ULONG socketCount = 1;
 
 		for (NetSession& session : sessions) {
+			if (!session.inUse || session.socket == INVALID_SOCKET)
+				continue;
+
 			const short events = session.GetPollEvents();
-			if (session.inUse && events != 0) {
+			if (events != 0) {
 				pollSockets[socketCount] = { session.socket, events, 0 };
 				polledSessions[socketCount] = &session;
 				++socketCount;
@@ -145,7 +156,7 @@ void NetworkServer::ProcessSendQueue()
 				break;
 			}
 		}
-		if (target == nullptr || target->closeAfterSend) {
+		if (target == nullptr || target->socket == INVALID_SOCKET || target->closeAfterSend) {
 			continue;
 		}
 
@@ -254,12 +265,18 @@ void NetworkServer::DisconnectClient(NetSession* session)
 	RecvEvent event{};
 	event.kind = RECV_EVENT_DISCONNECTED;
 	event.sessionId = session->sessionId;
-	if (!recvQueue->Enqueue(event, true)) {
-		std::fprintf(stderr, "Failed to queue disconnect for session %d.\n", event.sessionId);
+	const bool eventQueued = recvQueue->Enqueue(event, true);
+
+	if (session->socket != INVALID_SOCKET) {
+		closesocket(session->socket);
+		session->socket = INVALID_SOCKET;
+		if (!eventQueued)
+			std::fprintf(stderr, "Deferred disconnect for session %d.\n", event.sessionId);
 	}
 
-	closesocket(session->socket);
-	*session = NetSession{};
+	// [12.06] Keep the session ID and slot until the disconnect event is queued.
+	if (eventQueued)
+		*session = NetSession{};
 }
 
 void NetworkServer::Close()
@@ -273,7 +290,7 @@ void NetworkServer::Close()
 			ProcessSendQueue();
 			pending = false;
 			for (NetSession& session : sessions) {
-				if (!session.inUse) {
+				if (!session.inUse || session.socket == INVALID_SOCKET) {
 					continue;
 				}
 				const NET_RESULT result = session.FlushSendBuffer();
