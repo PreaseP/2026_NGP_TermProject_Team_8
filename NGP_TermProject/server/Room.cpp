@@ -397,6 +397,14 @@ void Room::ApplyHit(int target, bool powered, ULONGLONG now)
 
 void Room::UpdateSnowballs(ULONGLONG now, float dt)
 {
+    struct PendingHit {
+        Snowball* snowball;
+        int targetSlot;
+        float tickFraction;
+    };
+    PendingHit pendingHits[MAX_SNOWBALLS];
+    int hitCount = 0;
+
     for (Snowball& snowball : snowballs) {
         if (!snowball.active)
             continue;
@@ -414,6 +422,7 @@ void Room::UpdateSnowballs(ULONGLONG now, float dt)
         // [12.07] 이동 경로를 눈덩이 지름 이하로 나눠 충돌을 검사한다.
         const int segments = (std::max)(1, static_cast<int>(std::ceil(
             glm::length(movement) / (2.0f * SNOWBALL_RADIUS))));
+        bool hasPendingHit = false;
         for (int segment = 1; segment <= segments; ++segment) {
             const glm::vec3 prevPos = snowball.pos;
             snowball.pos = startPos + movement * (static_cast<float>(segment) / segments);
@@ -426,6 +435,24 @@ void Room::UpdateSnowballs(ULONGLONG now, float dt)
                     hitSlot = slot;
                     break;
                 }
+            }
+
+            float hitFraction = 1.0f;
+            glm::vec3 playerContact{};
+            if (hitSlot != INVALID_ID) {
+                // [12.07] 이 구간에서 플레이어에게 처음 닿는 위치를 찾는다.
+                Snowball probe = snowball;
+                const glm::vec3 step = snowball.pos - prevPos;
+                float beforeHit = 0.0f;
+                for (int i = 0; i < 16; ++i) {
+                    const float middle = (beforeHit + hitFraction) * 0.5f;
+                    probe.pos = prevPos + step * middle;
+                    if (CheckSnowballHit(probe, players[hitSlot]))
+                        hitFraction = middle;
+                    else
+                        beforeHit = middle;
+                }
+                playerContact = prevPos + step * hitFraction;
             }
 
             const bool outside = snowball.pos.x < PLAY_MIN_X || snowball.pos.x > PLAY_MAX_X
@@ -446,8 +473,6 @@ void Room::UpdateSnowballs(ULONGLONG now, float dt)
 
                 const float radiusSq = SNOWBALL_RADIUS * SNOWBALL_RADIUS;
                 float closestDistanceSq = radiusSq;
-                glm::vec3 playerContact{};
-                bool foundPlayerContact = false;
                 for (int x = firstX; x <= lastX; ++x) {
                     for (int z = firstZ; z <= lastZ; ++z) {
                         const float height = wallHeight[x][z];
@@ -462,23 +487,6 @@ void Room::UpdateSnowballs(ULONGLONG now, float dt)
                             continue;
 
                         if (hitSlot != INVALID_ID) {
-                            // [12.07] 플레이어에게 처음 닿는 지점에서 벽에도 닿았는지 확인한다.
-                            if (!foundPlayerContact) {
-                                Snowball probe = snowball;
-                                const glm::vec3 step = snowball.pos - prevPos;
-                                float beforeHit = 0.0f;
-                                float afterHit = 1.0f;
-                                for (int i = 0; i < 10; ++i) {
-                                    const float middle = (beforeHit + afterHit) * 0.5f;
-                                    probe.pos = prevPos + step * middle;
-                                    if (CheckSnowballHit(probe, players[hitSlot]))
-                                        afterHit = middle;
-                                    else
-                                        beforeHit = middle;
-                                }
-                                playerContact = prevPos + step * afterHit;
-                                foundPlayerContact = true;
-                            }
                             const glm::vec3 contactDiff = playerContact - glm::clamp(playerContact, wallMin, wallMax);
                             distanceSq = glm::dot(contactDiff, contactDiff);
                         }
@@ -493,11 +501,9 @@ void Room::UpdateSnowballs(ULONGLONG now, float dt)
             }
 
             if (hitSlot != INVALID_ID && wallX == INVALID_ID) {
-                const bool powered = snowball.powered;
-                RemoveSnowball(snowball);
-                ApplyHit(hitSlot, powered, now);
-                if (state != ROOM_PLAYING)
-                    return;
+                const float tickFraction = (segment - 1 + hitFraction) / segments;
+                pendingHits[hitCount++] = { &snowball, hitSlot, tickFraction };
+                hasPendingHit = true;
                 break;
             }
 
@@ -570,8 +576,26 @@ void Room::UpdateSnowballs(ULONGLONG now, float dt)
             }
         }
 
-        if (snowball.active)
+        if (snowball.active && !hasPendingHit)
             SendMoveObject(snowball.objectId, snowball.pos);
+    }
+
+    // [12.07] 같은 갱신의 피격은 먼저 닿은 순서대로 처리한다.
+    if (hitCount > 1) {
+        std::sort(pendingHits, pendingHits + hitCount, [](const PendingHit& a, const PendingHit& b) {
+            if (a.tickFraction == b.tickFraction)
+                return a.snowball < b.snowball;
+            return a.tickFraction < b.tickFraction;
+        });
+    }
+
+    for (int i = 0; i < hitCount; ++i) {
+        const PendingHit& hit = pendingHits[i];
+        const bool powered = hit.snowball->powered;
+        RemoveSnowball(*hit.snowball);
+        ApplyHit(hit.targetSlot, powered, now);
+        if (state != ROOM_PLAYING)
+            return;
     }
 }
 
