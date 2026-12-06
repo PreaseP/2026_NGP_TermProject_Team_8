@@ -357,7 +357,11 @@ void GameServer::SendPacket(int sessionId, const void* packet, bool closeAfterSe
         return;
     }
 
-    server.sendQueue->Enqueue(request, closeAfterSend);
+    // [12.06] 큐가 가득 차면 자리가 빌 때까지 재시도한다.
+    while (!server.sendQueue->Enqueue(request, closeAfterSend)) {
+        if (WaitForSingleObject(server.stopEvent, 1) != WAIT_TIMEOUT)
+            return;
+    }
 }
 
 void GameServer::SendRoomList(int sessionId)
