@@ -674,6 +674,7 @@ void GameClient::UpdateVisuals(float dt)
 {
     if (currentState != CLIENT_PLAYING) return;
     constexpr float moveDuration = 0.033f;
+    constexpr float localMoveDuration = 0.050f;
     constexpr float wallHeightDuration = 1.5f; // [11.26] 기존 게임의 눈 벽 성장 시간이다.
     for (auto& entry : objects) {
         ClientObject& object = entry.second;
@@ -688,7 +689,10 @@ void GameClient::UpdateVisuals(float dt)
             continue;
         }
 
-        object.lerpT = glm::min(object.lerpT + dt / moveDuration, 1.0f);
+        // [12.07] 카메라가 따라가는 내 위치에는 보간 시간을 한 프레임 정도 늘린다.
+        const float duration = object.type == OBJ_CHARACTER && object.objectId == mySlot
+            ? localMoveDuration : moveDuration;
+        object.lerpT = glm::min(object.lerpT + dt / duration, 1.0f);
         object.renderPos = glm::mix(object.prevPos, object.targetPos, object.lerpT); //glm::mix(출발점, 목표점, 진행도)는 두 위치 사이에서 진행도에 해당하는 위치를 계산
     }
 }
