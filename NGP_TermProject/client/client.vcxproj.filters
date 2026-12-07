@@ -26,7 +26,6 @@
 <ClInclude Include="Wall.h"><Filter>Headers</Filter></ClInclude>
 <None Include="fragment.glsl"><Filter>Assets</Filter></None>
 <None Include="vertex.glsl"><Filter>Assets</Filter></None>
-<None Include="cgproj.cpp"><Filter>Source</Filter></None>
 <Image Include="*.png"><Filter>Assets</Filter></Image>
 <ClCompile Include="NetworkClient.cpp"><Filter>Source</Filter></ClCompile>
 <ClInclude Include="NetworkClient.h"><Filter>Headers</Filter></ClInclude>

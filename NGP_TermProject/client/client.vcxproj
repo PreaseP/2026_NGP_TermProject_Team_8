@@ -194,7 +194,6 @@
     <Copy SourceFiles="@(ItemEffectAssets)" DestinationFolder="$(OutDir)Images\Item\" SkipUnchangedFiles="true" />
   </Target>
   <ItemGroup>
-    <None Include="cgproj.cpp" />
     <Image Include="*.png" />
   </ItemGroup>
   <ItemGroup>
