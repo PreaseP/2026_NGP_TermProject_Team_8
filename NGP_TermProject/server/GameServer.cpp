@@ -342,7 +342,8 @@ void GameServer::LeaveRoomInternal(GameSession* session)
         room.EndGame(1 - leftSlot, END_OPPONENT_LEFT, GetTickCount64());
 
     room.SendRoomInfo();
-    SendRoomList(INVALID_ID);
+    if (!wasPlaying)
+        SendRoomList(INVALID_ID);
 }
 
 void GameServer::SendPacket(int sessionId, const void* packet, bool closeAfterSend)
