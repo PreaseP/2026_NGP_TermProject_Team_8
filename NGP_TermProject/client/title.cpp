@@ -542,7 +542,7 @@ bool TitleScreen::IsMouseOverLoginInput(int x, int y, int width, int height, boo
         py >= top && py < top + inputHeight;
 }
 
-void TitleScreen::renderLoginUI(GLuint shader, const char* name, const std::string& error, bool lobby,
+void TitleScreen::renderLoginUI(GLuint shader, const char* name, const std::string& error,
     const char* serverAddress, bool serverFocused, bool serverSelected) const {
     // [11.7] 배경과 같은 셰이더를 사용하고, 메뉴용 투영·투명도만 설정한다.
     const GLboolean depthEnabled = glIsEnabled(GL_DEPTH_TEST);
@@ -561,66 +561,57 @@ void TitleScreen::renderLoginUI(GLuint shader, const char* name, const std::stri
     glUniform1i(glGetUniformLocation(shader, "texture1"), 0);
     glUniform1i(glGetUniformLocation(shader, "uiMode"), 1);
 
-    if (lobby) {
-        panel(shader, 300, 380, 600, 222, 0.035f, 0.075f, 0.11f, 0.92f);
-        centeredText(shader, "LOBBY", 425, 0.9f, 0.96f, 1, 24.0f);
-        centeredText(shader, std::string("Welcome, ") + name, 468, 1, 1, 1);
-        centeredText(shader, "Login successful", 510, 0.55f, 0.9f, 0.75f);
-        centeredText(shader, "Room selection is coming next.", 556, 0.75f, 0.82f, 0.87f);
+    // [11.7] 칸에 닉네임과 깜빡이는 커서만 표시한다.
+    const bool blink = (glutGet(GLUT_ELAPSED_TIME) / 500) % 2 == 0;
+    if (!serverFocused) {
+        panel(shader, LOGIN_INPUT_X - 2, LOGIN_NAME_Y - 2, LOGIN_INPUT_WIDTH + 4,
+            LOGIN_NAME_HEIGHT + 4, 0.15f, 0.7f, 0.85f, 0.9f);
+    }
+    panel(shader, LOGIN_INPUT_X, LOGIN_NAME_Y, LOGIN_INPUT_WIDTH, LOGIN_NAME_HEIGHT,
+        0.035f, 0.075f, 0.11f, 0.9f);
+    panel(shader, LOGIN_INPUT_X, LOGIN_NAME_Y - 24, 125, 20,
+        0.035f, 0.075f, 0.11f, 0.95f);
+    centeredText(shader, "NICKNAME", LOGIN_NAME_Y - 8, 0.7f, 0.92f, 1, 14.0f,
+        LOGIN_INPUT_X + 62.5f);
+    std::string display = name;
+    if (display.empty()) {
+        centeredText(shader, "Enter your nickname", LOGIN_NAME_Y + 30,
+            0.58f, 0.69f, 0.75f, 18.0f);
     }
     else {
-        // [11.7] 칸에 닉네임과 깜빡이는 커서만 표시한다.
-        const bool blink = (glutGet(GLUT_ELAPSED_TIME) / 500) % 2 == 0;
-        if (!serverFocused) {
-            panel(shader, LOGIN_INPUT_X - 2, LOGIN_NAME_Y - 2, LOGIN_INPUT_WIDTH + 4,
-                LOGIN_NAME_HEIGHT + 4, 0.15f, 0.7f, 0.85f, 0.9f);
-        }
-        panel(shader, LOGIN_INPUT_X, LOGIN_NAME_Y, LOGIN_INPUT_WIDTH, LOGIN_NAME_HEIGHT,
-            0.035f, 0.075f, 0.11f, 0.9f);
-        panel(shader, LOGIN_INPUT_X, LOGIN_NAME_Y - 24, 125, 20,
-            0.035f, 0.075f, 0.11f, 0.95f);
-        centeredText(shader, "NICKNAME", LOGIN_NAME_Y - 8, 0.7f, 0.92f, 1, 14.0f,
-            LOGIN_INPUT_X + 62.5f);
-        std::string display = name;
-        if (display.empty()) {
-            centeredText(shader, "Enter your nickname", LOGIN_NAME_Y + 30,
-                0.58f, 0.69f, 0.75f, 18.0f);
-        }
-        else {
-            if (!serverFocused && blink) display += "_";
-            centeredText(shader, display, LOGIN_NAME_Y + 30, 1, 1, 1);
-        }
-        panel(shader, LOGIN_INPUT_X, LOGIN_SERVER_Y - 24, 125, 20,
-            0.035f, 0.075f, 0.11f, 0.95f);
-        centeredText(shader, "SERVER IP", LOGIN_SERVER_Y - 8, 0.7f, 0.92f, 1, 14.0f,
-            LOGIN_INPUT_X + 62.5f);
-        if (serverFocused) {
-            panel(shader, LOGIN_INPUT_X - 2, LOGIN_SERVER_Y - 2, LOGIN_INPUT_WIDTH + 4,
-                LOGIN_SERVER_HEIGHT + 4, 0.15f, 0.7f, 0.85f, 0.9f);
-        }
-        panel(shader, LOGIN_INPUT_X, LOGIN_SERVER_Y, LOGIN_INPUT_WIDTH, LOGIN_SERVER_HEIGHT,
-            0.035f, 0.075f, 0.11f, 0.9f);
-        std::string address = serverAddress;
-        if (serverFocused && serverSelected && !address.empty()) {
-            const float textWidth = static_cast<float>(address.size()) * 10.5f;
-            panel(shader, 600 - textWidth / 2 - 4, LOGIN_SERVER_Y + 7,
-                textWidth + 8, 30, 0.15f, 0.4f, 0.6f, 0.9f);
-        }
-        if (serverFocused && !serverSelected && blink) address += "_";
-        centeredText(shader, address, LOGIN_SERVER_Y + 28, 1, 1, 1);
-        const float halfWidth = 280.0f * startScale(), halfHeight = halfWidth / startAspect;
-        // [11.7] 기존 uiColor로 붉은 기운을 주고 서서히 원래 색으로 돌린다.
-        const float tint = 0.65f * startErrorStrength();
-        if (startTextureId) {
-            drawUIQuad(shader, 600+startOffsetX()-halfWidth, 535-halfHeight, halfWidth*2, halfHeight*2,
-                startTextureId, glm::vec4(1, 1.0f-tint, 1.0f-tint, 1.0f),
-                glm::vec4(startUV[0], startUV[1], startUV[2], startUV[3]));
-        }
-        else centeredText(shader, "GAME START", 540, 0.1f, 0.15f, 0.2f, 24.0f);
-        panel(shader, 270, 604, 660, 32, 0.035f, 0.075f, 0.11f, 0.88f);
-        const std::string status = error.empty() ? "Click GAME START or press Enter" : error;
-        centeredText(shader, status, 625, 1, error.empty() ? 1.0f : 0.65f, error.empty() ? 1.0f : 0.6f);
+        if (!serverFocused && blink) display += "_";
+        centeredText(shader, display, LOGIN_NAME_Y + 30, 1, 1, 1);
     }
+    panel(shader, LOGIN_INPUT_X, LOGIN_SERVER_Y - 24, 125, 20,
+        0.035f, 0.075f, 0.11f, 0.95f);
+    centeredText(shader, "SERVER IP", LOGIN_SERVER_Y - 8, 0.7f, 0.92f, 1, 14.0f,
+        LOGIN_INPUT_X + 62.5f);
+    if (serverFocused) {
+        panel(shader, LOGIN_INPUT_X - 2, LOGIN_SERVER_Y - 2, LOGIN_INPUT_WIDTH + 4,
+            LOGIN_SERVER_HEIGHT + 4, 0.15f, 0.7f, 0.85f, 0.9f);
+    }
+    panel(shader, LOGIN_INPUT_X, LOGIN_SERVER_Y, LOGIN_INPUT_WIDTH, LOGIN_SERVER_HEIGHT,
+        0.035f, 0.075f, 0.11f, 0.9f);
+    std::string address = serverAddress;
+    if (serverFocused && serverSelected && !address.empty()) {
+        const float textWidth = static_cast<float>(address.size()) * 10.5f;
+        panel(shader, 600 - textWidth / 2 - 4, LOGIN_SERVER_Y + 7,
+            textWidth + 8, 30, 0.15f, 0.4f, 0.6f, 0.9f);
+    }
+    if (serverFocused && !serverSelected && blink) address += "_";
+    centeredText(shader, address, LOGIN_SERVER_Y + 28, 1, 1, 1);
+    const float halfWidth = 280.0f * startScale(), halfHeight = halfWidth / startAspect;
+    // [11.7] 기존 uiColor로 붉은 기운을 주고 서서히 원래 색으로 돌린다.
+    const float tint = 0.65f * startErrorStrength();
+    if (startTextureId) {
+        drawUIQuad(shader, 600+startOffsetX()-halfWidth, 535-halfHeight, halfWidth*2, halfHeight*2,
+            startTextureId, glm::vec4(1, 1.0f-tint, 1.0f-tint, 1.0f),
+            glm::vec4(startUV[0], startUV[1], startUV[2], startUV[3]));
+    }
+    else centeredText(shader, "GAME START", 540, 0.1f, 0.15f, 0.2f, 24.0f);
+    panel(shader, 270, 604, 660, 32, 0.035f, 0.075f, 0.11f, 0.88f);
+    const std::string status = error.empty() ? "Click GAME START or press Enter" : error;
+    centeredText(shader, status, 625, 1, error.empty() ? 1.0f : 0.65f, error.empty() ? 1.0f : 0.6f);
     // [11.7] 다음 배경·게임 출력에는 기존 셰이더 동작을 사용한다.
     glUniform1i(glGetUniformLocation(shader, "uiMode"), 0);
     glBindVertexArray(0); glBindTexture(GL_TEXTURE_2D, 0);

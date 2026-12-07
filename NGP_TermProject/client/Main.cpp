@@ -712,7 +712,7 @@ GLvoid Drawscene()
 		titleScreen.render(shaderProgramID);
 		// [11.7] 닉네임과 버튼은 배경 이미지 위에 매 프레임 따로 그린다.
 		titleScreen.renderLoginUI(shaderProgramID, gameClient.GetName(), gameClient.GetErrorMessage(),
-			false, gameClient.GetServerAddress(),
+			gameClient.GetServerAddress(),
 			gameClient.IsServerAddressFocused(), gameClient.IsServerAddressSelected());
 		break;
 

@@ -1,10 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?><Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003"><ItemGroup><Filter Include="Source"/><Filter Include="Headers"/><Filter Include="Assets"/></ItemGroup><ItemGroup>
 <ClCompile Include="Alex_Camera.cpp"><Filter>Source</Filter></ClCompile>
 <ClCompile Include="Block.cpp"><Filter>Source</Filter></ClCompile>
-<ClCompile Include="Camera.cpp"><Filter>Source</Filter></ClCompile>
 <ClCompile Include="finish.cpp"><Filter>Source</Filter></ClCompile>
-<ClCompile Include="KeyManager.cpp"><Filter>Source</Filter></ClCompile>
-<ClCompile Include="Light.cpp"><Filter>Source</Filter></ClCompile>
 <ClCompile Include="Main.cpp"><Filter>Source</Filter></ClCompile>
 <ClCompile Include="Ground.cpp"><Filter>Source</Filter></ClCompile>
 <ClCompile Include="Map.cpp"><Filter>Source</Filter></ClCompile>
@@ -16,12 +13,9 @@
 <ClInclude Include="Alex.h"><Filter>Headers</Filter></ClInclude>
 <ClInclude Include="Alex_Camera.h"><Filter>Headers</Filter></ClInclude>
 <ClInclude Include="Block.h"><Filter>Headers</Filter></ClInclude>
-<ClInclude Include="Camera.h"><Filter>Headers</Filter></ClInclude>
 <ClInclude Include="Character.h"><Filter>Headers</Filter></ClInclude>
 <ClInclude Include="finish.h"><Filter>Headers</Filter></ClInclude>
 <ClInclude Include="Ground.h"><Filter>Headers</Filter></ClInclude>
-<ClInclude Include="KeyManager.h"><Filter>Headers</Filter></ClInclude>
-<ClInclude Include="Light.h"><Filter>Headers</Filter></ClInclude>
 <ClInclude Include="Map.h"><Filter>Headers</Filter></ClInclude>
 <ClInclude Include="Snow.h"><Filter>Headers</Filter></ClInclude>
 <ClInclude Include="Snowball.h"><Filter>Headers</Filter></ClInclude>

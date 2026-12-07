@@ -18,8 +18,8 @@ public:
     void renderRoomEntry(GLuint shaderProgram, int roomId, int slot,
         const RoomPlayerInfo* players) const; // [11.11] 입장 성공과 지정된 방·자리를 표시한다. [11.12] 참가자 정보도 표시한다.
     void cleanup();
-    // [11.7] 로그인 입력·버튼과 로그인 성공 후 로비 안내를 그린다.
-    void renderLoginUI(GLuint shaderProgram, const char* name, const std::string& error, bool lobby,
+    // [11.7] 로그인 입력과 버튼을 그린다.
+    void renderLoginUI(GLuint shaderProgram, const char* name, const std::string& error,
         const char* serverAddress, bool serverFocused, bool serverSelected) const;
     bool IsMouseOverLoginInput(int x, int y, int width, int height, bool server) const;
     bool hitsStart(int x, int y, int width, int height) const;
