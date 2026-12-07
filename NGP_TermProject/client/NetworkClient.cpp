@@ -47,24 +47,6 @@ bool NetworkClient::ConnectToServer(const char* ip, unsigned short port)
         return false;
     }
 
-    // 설계대로 최초 connect는 연결 성공/실패가 결정될 때까지 기다린다.
-    if (connect(sock, reinterpret_cast<const sockaddr*>(&serverAddress), sizeof(serverAddress)) == SOCKET_ERROR) {
-        std::cerr << "connect failed: " << WSAGetLastError() << std::endl;
-        Disconnect();
-        return false;
-    }
-
-    // 작은 게임 요청을 모아 두느라 지연하지 않도록 Nagle 알고리즘을 끈다.
-    // 공용 NetUtil은 아직 없으므로 이번 단계에서는 해당 Windows API를 직접 호출한다.
-    const BOOL noDelay = TRUE;
-    const int optionResult = setsockopt(sock, IPPROTO_TCP, TCP_NODELAY,
-        reinterpret_cast<const char*>(&noDelay), sizeof(noDelay));
-    if (optionResult == SOCKET_ERROR) {
-        std::cerr << "TCP_NODELAY failed: " << WSAGetLastError() << std::endl;
-        Disconnect();
-        return false;
-    }
-
     // 연결 이후에는 받을 데이터가 없어도 기다리지 않는다. 단일 GLUT 스레드를 위한 설정이다.
     u_long nonBlocking = 1;
     if (ioctlsocket(sock, FIONBIO, &nonBlocking) == SOCKET_ERROR) {
@@ -72,7 +54,25 @@ bool NetworkClient::ConnectToServer(const char* ip, unsigned short port)
         Disconnect();
         return false;
     }
-
+    // 작은 게임 요청을 모아 두느라 지연하지 않도록 Nagle 알고리즘을 끈다.
+    // 공용 NetUtil은 아직 없으므로 이번 단계에서는 해당 Windows API를 직접 호출한다.
+    const BOOL noDelay = TRUE;
+    if (setsockopt(sock, IPPROTO_TCP, TCP_NODELAY,
+            reinterpret_cast<const char*>(&noDelay), sizeof(noDelay)) == SOCKET_ERROR) {
+        std::cerr << "TCP_NODELAY failed: " << WSAGetLastError() << std::endl;
+        Disconnect();
+        return false;
+    }
+    if (connect(sock, reinterpret_cast<const sockaddr*>(&serverAddress), sizeof(serverAddress)) == SOCKET_ERROR) {
+        const int error = WSAGetLastError();
+        if (error != WSAEWOULDBLOCK) {
+            std::cerr << "connect failed: " << error << std::endl;
+            Disconnect();
+            return false;
+        }
+        connecting = true;
+        connectDeadline = GetTickCount64() + 3000;
+    }
     return true;
 }
 
@@ -103,6 +103,7 @@ bool NetworkClient::QueuePacket(const void* packet)
 NET_RESULT NetworkClient::FlushSendBuffer()
 {
     if (!IsConnected()) return NET_CLOSED;
+    if (connecting) return NET_WOULD_BLOCK;
 
     while (!sendBuffer.empty()) {
         //목적은 send()가 요구하는 int 타입으로 바이트 수를 맞추는 것
@@ -129,8 +130,36 @@ NET_RESULT NetworkClient::FlushSendBuffer()
 }
 
 // [11.2] 서버 연결만 끊는다. Winsock은 유지하므로 다시 연결할 수 있다.
+NET_RESULT NetworkClient::PollConnect()
+{
+    if (!connecting) return IsConnected() ? NET_OK : NET_CLOSED;
+
+    fd_set writeSet;
+    fd_set errorSet;
+    FD_ZERO(&writeSet);
+    FD_ZERO(&errorSet);
+    FD_SET(sock, &writeSet);
+    FD_SET(sock, &errorSet);
+    timeval noWait{};
+    const int ready = select(0, nullptr, &writeSet, &errorSet, &noWait);
+    if (ready == SOCKET_ERROR || FD_ISSET(sock, &errorSet)) {
+        Disconnect();
+        return NET_ERROR;
+    }
+    if (FD_ISSET(sock, &writeSet)) {
+        connecting = false;
+        return NET_OK;
+    }
+    if (GetTickCount64() >= connectDeadline) {
+        Disconnect();
+        return NET_ERROR;
+    }
+    return NET_WOULD_BLOCK;
+}
+
 void NetworkClient::Disconnect()
 {
+    connecting = false;
     if (sock != INVALID_SOCKET) {
         closesocket(sock);
         sock = INVALID_SOCKET;
@@ -154,6 +183,7 @@ void NetworkClient::Shutdown()
 NET_RESULT NetworkClient::ReceiveData()
 {
     if (!IsConnected()) return NET_CLOSED;
+    if (connecting) return NET_WOULD_BLOCK;
 
     unsigned char buffer[4096];
     bool receivedAny = false; //이번 호출에서 데이터를 받았는지 기록한다.

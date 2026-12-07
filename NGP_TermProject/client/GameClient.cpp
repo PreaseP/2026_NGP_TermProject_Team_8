@@ -338,6 +338,14 @@ void GameClient::PollNetwork()
 {
     // 연결 전이거나 이미 연결을 정리했다면 할 일이 없다.
     if (!network.IsConnected()) return;
+    if (network.IsConnecting()) {
+        const NET_RESULT connectResult = network.PollConnect();
+        if (connectResult == NET_WOULD_BLOCK) return;
+        if (connectResult != NET_OK) {
+            errorMessage = "Failed to connect to server: " + serverIp;
+            return;
+        }
+    }
 
     // QueuePacket으로 모아 둔 데이터를 실제로 보낸다.
     const NET_RESULT sendResult = network.FlushSendBuffer();
