@@ -264,19 +264,13 @@ void Block::render(GLuint shaderProgram, const glm::vec3& color) const
 
     glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(x, y, z));
     
-    glm::mat3 normalMatrix = glm::mat3(glm::transpose(glm::inverse(model)));
-    
     GLint modelLoc = glGetUniformLocation(shaderProgram, "model");
-    GLint normalMatrixLoc = glGetUniformLocation(shaderProgram, "normalMatrix");
     GLint vColorLoc = glGetUniformLocation(shaderProgram, "vColor");
     GLint useTextureLoc = glGetUniformLocation(shaderProgram, "useTexture");
     GLint textureLoc = glGetUniformLocation(shaderProgram, "texture1");
     
     if (modelLoc != -1) {
         glUniformMatrix4fv(modelLoc, 1, GL_FALSE, &model[0][0]);
-    }
-    if (normalMatrixLoc != -1) {
-        glUniformMatrix3fv(normalMatrixLoc, 1, GL_FALSE, &normalMatrix[0][0]);
     }
     if (vColorLoc != -1) {
         glUniform3f(vColorLoc, color.r, color.g, color.b);

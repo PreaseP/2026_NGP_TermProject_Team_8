@@ -20,15 +20,12 @@
 #include <algorithm>
 #include <cstdlib>
 #include "Map.h"
-#include "Light.h"
 #include "Steve.h"
 #include "Alex.h"
-#include "Camera.h"
 #include "Steve_Camera.h"
 #include "Alex_Camera.h"
 #include "Snowball.h"
 #include "Snow.h"
-#include "KeyManager.h"
 #include "title.h"
 #include "finish.h"
 #include <timeapi.h>
@@ -57,23 +54,13 @@ char* filetobuf(const char* file)
 }
 
 glm::vec3 cameraPos = glm::vec3(5.0f, 8.0f, 12.0f);
-glm::vec3 cameraFront = glm::vec3(0.0f, 0.0f, -1.0f);
-glm::vec3 cameraUp = glm::vec3(0.0f, 1.0f, 0.0f);
-
-static GameState currentGameState = GameState::TITLE_SCREEN;
 static TitleScreen titleScreen;
 static FinishScreen finishScreen;
 static Winner winner = Winner::NONE;
 
-// static Camera camera;
 static Steve_Camera steveCamera;
 static Alex_Camera alexCamera;
-static LightManager lightManager;
 static Map gameMap;
-static Steve::Character* steve = nullptr;
-static Alex::Character* alex = nullptr;
-static Snow snowSystem("snow.png");
-static KeyManager input;
 // [11.6] 시작 함수와 타이머에서 같은 클라이언트를 사용한다.
 static GameClient gameClient;
 
@@ -127,43 +114,10 @@ void ClearMatchScene() {
     matchSceneInitialized = false;
 }
 
-static bool steveThrowFlag = false;
-static bool alexThrowFlag = false;
-
-static glm::vec3 stevePosition = glm::vec3(3.0f, 0.8f, 5.0f);
-static glm::vec3 alexPosition = glm::vec3(7.0f, 0.8f, 5.0f);
-
-// static bool splitScreenMode = false;
-
-bool cameraLightMode = true;
-enum CharacterSelection { STEVE, ALEX };
-static CharacterSelection activeCharacter = STEVE;
-
-bool firstMouse = true;
-float lastX = WinX / 2.0f;
-float lastY = WinY / 2.0f;
-
-static std::vector<Snowball> snowballs;
-
-static bool steveCharging = false;
-static float steveChargeStartTime = 0.0f;
-
-static bool alexCharging = false;
-static float alexChargeStartTime = 0.0f;
-
-static float steveLastChargeTime = 0.0f;
-static float alexLastChargeTime = 0.0f;
-
-
 static float maxChargeTime = 1.0f;
-static float minSpeed = 2.0f;
-static float maxSpeed = 15.0f;
 
 static GLuint faceVAO = 0, faceVBO = 0;
 static bool faceBuffersInitialized = false;
-static GLuint steveFaceTextureID = 0;
-static GLuint alexFaceTextureID = 0;
-static bool faceTexturesLoaded = false;
 
 // [11.25] 경기 HUD에서 사용할 PNG를 한 번만 불러와 함께 사용한다.
 struct GameUITextures {
@@ -194,28 +148,15 @@ void OnMouseEnterLeave(int state); // [11.12] 창 밖으로 나가면 버튼 효
 void Keyboard(unsigned char key, int x, int y);
 void KeyboardUp(unsigned char key, int x, int y);
 void SpecialKeyboard(int key, int x, int y);
-void SpecialKeyboardUp(int key, int x, int y);
 void TimerFunction(int value);
 
 void make_shaderProgram();
 GLvoid Drawscene();
-// GLvoid drawSplitScreen();
 GLvoid renderWorld(const glm::mat4& view, const glm::mat4& projection);
 GLvoid Reshape(int w, int h);
 
-void initializeGame();
-
-void fireSteveSnowball();
-void fireAlexSnowball();
-
-bool checkSnowballCharacterCollision(const Snowball& snowball, const glm::vec3& characterPos, const glm::vec3& boundingBoxSize);
-void checkAllSnowballCollisions();
-
 void initializeFaceBuffers();
-void loadFaceTextures();
 GLuint loadTexture(const char* path, GLint minFilter = GL_LINEAR, bool whiteFallback = true);
-void renderCharacterFace(GLuint textureID, float x, float y, float size, int screenWidth, int screenHeight);
-// void drawCharacterFaces(int winW, int winH);
 
 //--- 셰이더 관련 변수들
 GLint width, height;
@@ -295,18 +236,9 @@ void OnExit()
 {
 	gameClient.Shutdown(); // [11.9] 창이 닫히면 네트워크부터 정리한다.
 
-	input.clearAll();
-	steveCharging = alexCharging = false;
-	steveThrowFlag = alexThrowFlag = false;
-
-	snowballs.clear();
-	snowSystem.cleanup();
 	titleScreen.cleanup();
 	finishScreen.cleanup();
 
-	// 기존 캐릭터에는 GL 자원 소멸자가 없으므로 종료 시 여기서 회수한다.
-	ReleaseCharacter(steve);
-	ReleaseCharacter(alex);
 	ClearMatchScene();
 
 	// Block의 기존 대입 연산자가 이전 GL 자원을 해제한다.
@@ -320,8 +252,6 @@ void OnExit()
 
 	glDeleteVertexArrays(1, &faceVAO);
 	glDeleteBuffers(1, &faceVBO);
-	glDeleteTextures(1, &steveFaceTextureID);
-	glDeleteTextures(1, &alexFaceTextureID);
 	// [11.25] 창이 닫힐 때 HUD 이미지도 정리한다.
 	const GLuint textureIds[] = { gameUITextures.stevePortrait, gameUITextures.alexPortrait,
 		gameUITextures.fullHeart, gameUITextures.emptyHeart, gameUITextures.fullHeartFlash,
@@ -329,8 +259,8 @@ void OnExit()
 		gameUITextures.itemPowerUp, powerUpBorderTexture, powerUpAuraTexture, poweredSnowballTexture };
 	glDeleteTextures(static_cast<GLsizei>(sizeof(textureIds) / sizeof(textureIds[0])), textureIds);
 	gameUITextures = {};
-	faceVAO = faceVBO = steveFaceTextureID = alexFaceTextureID = 0;
-	faceBuffersInitialized = faceTexturesLoaded = false;
+	faceVAO = faceVBO = 0;
+	faceBuffersInitialized = false;
 
 	glUseProgram(0);
 	if (shaderProgramID) glDeleteProgram(shaderProgramID);
@@ -373,7 +303,6 @@ int main(int argc, char** argv)
 	glutKeyboardFunc(Keyboard);
 	glutKeyboardUpFunc(KeyboardUp);
 	glutSpecialFunc(SpecialKeyboard);
-	glutSpecialUpFunc(SpecialKeyboardUp);
 	glutMouseFunc(OnMouseButton);
 	glutPassiveMotionFunc(OnMouseMove);
 	glutMotionFunc(OnMouseMove); // [11.12] 누른 채 움직일 때도 위치 갱신
@@ -439,17 +368,6 @@ GLuint loadTexture(const char* path, GLint minFilter, bool whiteFallback)
 	return textureID;
 }
 
-void loadFaceTextures()
-{
-	if (faceTexturesLoaded) return;
-
-	steveFaceTextureID = loadTexture("steve_face.png");
-	alexFaceTextureID = loadTexture("alex_face.png");
-
-	faceTexturesLoaded = true;
-	std::cout << "얼굴 텍스처 로드 완료" << std::endl;
-}
-
 void initializeFaceBuffers()
 {
 	if (faceBuffersInitialized) return;
@@ -483,67 +401,6 @@ void initializeFaceBuffers()
 	faceBuffersInitialized = true;
 	std::cout << "얼굴 렌더링 버퍼 초기화 완료" << std::endl;
 }
-
-void renderCharacterFace(GLuint textureID, float x, float y, float size, int screenWidth, int screenHeight)
-{
-	if (!faceBuffersInitialized) {
-		initializeFaceBuffers();
-	}
-
-	glDisable(GL_DEPTH_TEST);
-	glEnable(GL_BLEND);
-	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-
-	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_2D, textureID);
-
-	glm::mat4 projection = glm::ortho(0.0f, (float)screenWidth, 0.0f, (float)screenHeight);
-	glm::mat4 view = glm::mat4(1.0f);
-	glm::mat4 model = glm::mat4(1.0f);
-
-	model = glm::translate(model, glm::vec3(x, y, 0.0f));
-	model = glm::scale(model, glm::vec3(size, size, 1.0f));
-
-	GLint modelLoc = glGetUniformLocation(shaderProgramID, "model");
-	GLint viewLoc = glGetUniformLocation(shaderProgramID, "view");
-	GLint projLoc = glGetUniformLocation(shaderProgramID, "projection");
-	GLint useTextureLoc = glGetUniformLocation(shaderProgramID, "useTexture");
-	GLint lightingEnabledLoc = glGetUniformLocation(shaderProgramID, "lightingEnabled");
-	GLint vColorLoc = glGetUniformLocation(shaderProgramID, "vColor");
-	GLint textureLoc = glGetUniformLocation(shaderProgramID, "texture1");
-
-	if (modelLoc != -1) glUniformMatrix4fv(modelLoc, 1, GL_FALSE, &model[0][0]);
-	if (viewLoc != -1) glUniformMatrix4fv(viewLoc, 1, GL_FALSE, &view[0][0]);
-	if (projLoc != -1) glUniformMatrix4fv(projLoc, 1, GL_FALSE, &projection[0][0]);
-	if (useTextureLoc != -1) glUniform1i(useTextureLoc, 1);
-	if (lightingEnabledLoc != -1) glUniform1i(lightingEnabledLoc, 0);
-	if (vColorLoc != -1) glUniform3f(vColorLoc, 1.0f, 1.0f, 1.0f);
-	if (textureLoc != -1) glUniform1i(textureLoc, 0);
-
-	glBindVertexArray(faceVAO);
-	glDrawArrays(GL_TRIANGLES, 0, 6);
-	glBindVertexArray(0);
-
-	glEnable(GL_DEPTH_TEST);
-	glDisable(GL_BLEND);
-}
-
-// void drawCharacterFaces(int winW, int winH)
-// {
-// 	if (!splitScreenMode || currentGameState != GameState::FIRST_PERSON_MODE) return;
-// 	if (!faceTexturesLoaded) return;
-// 	const float faceSize = 40.0f;
-// 	const float margin = 40.0f;
-// 	float steveX = margin;
-// 	float steveY = winH - faceSize - margin;
-// 	float alexX = margin;
-// 	float alexY = winH - faceSize - margin;
-// 	glViewport(0, 0, winW / 2, winH);
-// 	renderCharacterFace(steveFaceTextureID, steveX, steveY, faceSize, winW / 2, winH);
-// 	glViewport(winW / 2, 0, winW - winW / 2, winH);
-// 	renderCharacterFace(alexFaceTextureID, alexX, alexY, faceSize, winW - winW / 2, winH);
-// 	glViewport(0, 0, winW, winH);
-// }
 
 constexpr ULONGLONG powerUpPulsePeriodMs = 1500;
 
@@ -673,300 +530,31 @@ static void DrawGameUI(CHARACTER_TYPE character, int hp, int winWidth, int winHe
     glEnable(GL_DEPTH_TEST);
 }
 
-void initializeGame() {
-	lightManager.setupDefaultLighting();
-
-	gameMap.initialize();
-	std::cout << "맵 초기화 완료" << std::endl;
-
-	steve = new Steve::Character("steve.png");
-	std::cout << "Steve 캐릭터 초기화 완료" << std::endl;
-
-	alex = new Alex::Character("alex.png");
-	std::cout << "Alex 캐릭터 초기화 완료" << std::endl;
-
-	snowSystem.clearAll();
-	std::cout << "눈 초기화 완료" << std::endl;
-
-	initializeFaceBuffers();
-	loadFaceTextures();
-
-// 	if (currentGameState == GameState::FIRST_PERSON_MODE) {
-// 		splitScreenMode = true;
-// 		std::cout << "\n=== 1인칭 모드 조작법 ===" << std::endl;
-// 		std::cout << "V: 분할 화면 모드 토글" << std::endl;
-// 		std::cout << "WASD: Steve 1인칭 시점 회전" << std::endl;
-// 		std::cout << "화살표 키: Alex 1인칭 시점 회전" << std::endl;
-// 		std::cout << "IJKL: 선택된 캐릭터 이동 (앞/왼/뒤/오른)" << std::endl;
-// 		std::cout << "TAB: 캐릭터 선택 (Steve/Alex)" << std::endl;
-// 	}
-// 	else {
-// 		splitScreenMode = false;
-// 		std::cout << "\n=== 3인칭 모드 조작법 ===" << std::endl;
-// 		std::cout << "V: 분할 화면 모드 토글" << std::endl;
-// 		std::cout << "화살표 키: 카메라 회전" << std::endl;
-// 		std::cout << "IJKL: 선택된 캐릭터 이동 (앞/왼/뒤/오른)" << std::endl;
-// 		std::cout << "TAB: 캐릭터 선택 (Steve/Alex)" << std::endl;
-// 	}
-
-	std::cout << "E: Steve 눈덩이 발사" << std::endl;
-	std::cout << "O: Alex 눈덩이 발사" << std::endl;
-	std::cout << "X: 모든 눈 제거" << std::endl;
-	std::cout << "종료: 창의 X 버튼" << std::endl;
-
-	finishScreen.initialize();
-}
-
 void Keyboard(unsigned char key, int x, int y)
 {
-	if (gameClient.GetState() == CLIENT_RESULT) return;
-	if (gameClient.GetState() == CLIENT_PLAYING) {
-		gameClient.OnKeyDown(key);
-		return;
-	}
-	// [11.6]
-	// [11.7] 로비에서 기존 로컬 게임 시작을 막는다.
-	if (gameClient.GetState() == CLIENT_LOGIN || gameClient.GetState() == CLIENT_LOBBY) { // [11.11] Enter 입력 전달
-		gameClient.OnKeyDown(key);
-		glutPostRedisplay();
-		return;
-	}
-	// [11.11] 대기실 입력은 다음 단계에서 연결한다.
-	if (gameClient.GetState() == CLIENT_ROOM) { // [11.12] Esc 퇴장 입력을 전달한다.
-		gameClient.OnKeyDown(key);
-		glutPostRedisplay();
-		return;
-	}
+    const CLIENT_STATE state = gameClient.GetState();
+    if (state == CLIENT_RESULT) return;
 
-	if (currentGameState == GameState::TITLE_SCREEN) {
-		GameState newState = titleScreen.handleKeyInput(key);
-		if (newState != GameState::TITLE_SCREEN) {
-			currentGameState = newState;
-			initializeGame();
-		}
-		glutPostRedisplay();
-		return;
-	}
-
-	if (currentGameState == GameState::FINISH_SCREEN) {
-		if (key == 'r' || key == 'R') {
-			if (steve) { delete steve; steve = nullptr; }
-			if (alex) { delete alex; alex = nullptr; }
-			snowballs.clear();
-			snowSystem.clearAll();
-
-			winner = Winner::NONE;
-			currentGameState = GameState::TITLE_SCREEN;
-
-			titleScreen.initialize();
-
-			glutPostRedisplay();
-		}
-		return;
-	}
-
-	input.pressKey(static_cast<int>(key));
-
-	switch (key) {
-// 	case 'v': case 'V':
-// 		splitScreenMode = !splitScreenMode;
-// 		std::cout << "분할 화면 모드: " << (splitScreenMode ? "ON" : "OFF") << std::endl;
-// 		break;
-
-	case 9:
-		activeCharacter = (activeCharacter == STEVE) ? ALEX : STEVE;
-		std::cout << "현재 선택된 캐릭터: " << (activeCharacter == STEVE ? "Steve" : "Alex") << std::endl;
-		break;
-	case 'e': case 'E': // Steve 눈덩이 차징 시작
-		if (!steveCharging && steve && steve->armState < 2) {
-			steveCharging = true;
-			steveChargeStartTime = glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
-			steve->enterCharge();
-			std::cout << "Steve 던지기 준비..." << std::endl;
-		}
-		break;
-	case 'o': case 'O': // Alex 눈덩이 차징 시작
-		if (!alexCharging && alex && alex->armState < 2) {
-			alexCharging = true;
-			alexChargeStartTime = glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
-			alex->enterCharge();
-			std::cout << "Alex 던지기 준비..." << std::endl;
-		}
-		break;
-	case 'x': case 'X':
-		snowSystem.clearAll();
-		std::cout << "모든 눈 제거됨" << std::endl;
-		break;
-	default:
-		break;
-	}
-
-	glutPostRedisplay();
+    gameClient.OnKeyDown(key);
+    if (state != CLIENT_PLAYING)
+        glutPostRedisplay();
 }
 
 void KeyboardUp(unsigned char key, int x, int y)
 {
-	if (gameClient.GetState() == CLIENT_PLAYING) {
-		gameClient.OnKeyUp(key);
-		return;
-	}
-	// [11.6]
-	if (gameClient.GetState() == CLIENT_LOGIN) return;
-
-	if (currentGameState == GameState::TITLE_SCREEN) {
-		return;
-	}
-
-	input.releaseKey(static_cast<int>(key));
-
-	switch (key) {
-	case 'e': case 'E': // Steve 눈덩이 발사
-		if (steveCharging) {
-			fireSteveSnowball();
-			if (steve) steve->enterThrow();
-		}
-		break;
-	case 'o': case 'O': // Alex 눈덩이 발사
-		if (alexCharging) {
-			fireAlexSnowball();
-			if (alex) alex->enterThrow();
-		}
-		break;
-	}
-
-	glutPostRedisplay();
-}
-
-
-void fireSteveSnowball()
-{
-    if (!steve) return;
-    float currentTime = glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
-    float chargeTime = currentTime - steveChargeStartTime;
-    float chargeRatio = std::min(chargeTime / maxChargeTime, 1.0f);
-
-    float speed = minSpeed + (maxSpeed - minSpeed) * chargeRatio;
-    speed *= steve->throwingSpeed;
-    speed = std::min(speed, maxSpeed);
-
-    glm::vec3 shootDirection = steveCamera.getFront();
-    glm::vec3 startPos = steve->pos + shootDirection * 1.0f + glm::vec3(0, 1, 0) * 0.5f;
-    glm::vec3 direction = shootDirection + glm::vec3(0, 1, 0) * 0.3f;
-
-    Snowball newSnowball(startPos, direction, speed, 0.15f);
-    snowballs.push_back(newSnowball);
-    steveCharging = false;
-}
-
-void fireAlexSnowball()
-{
-	if (!alex) return;
-
-	float currentTime = glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
-	float chargeTime = currentTime - alexChargeStartTime;
-	float chargeRatio = std::min(chargeTime / maxChargeTime, 1.0f);
-	float speed = minSpeed + (maxSpeed - minSpeed) * chargeRatio;
-
-	speed *= alex->throwingSpeed;
-	speed = std::min(speed, maxSpeed);
-
-	glm::vec3 shootDirection = alexCamera.getFront();
-	glm::vec3 startPos = alex->pos + shootDirection * 1.0f + glm::vec3(0, 1, 0) * 0.5f;
-	glm::vec3 direction = shootDirection + glm::vec3(0, 1, 0) * 0.3f;
-
-	Snowball newSnowball(startPos, direction, speed, 0.15f);
-	snowballs.push_back(newSnowball);
-
-	std::cout << "Alex 눈덩이 발사! 차징 시간: " << chargeTime << "초, 속도: " << speed
-		<< " (현재 " << snowballs.size() << "개)" << std::endl;
-
-	alexCharging = false;
-}
-
-bool checkSnowballCharacterCollision(const Snowball& snowball, const glm::vec3& characterPos, const glm::vec3& boundingBoxSize)
-{
-	if (!snowball.getIsActive()) return false;
-
-	glm::vec3 snowballPos = snowball.getPosition();
-	float snowballRadius = snowball.getRadius();
-
-	glm::vec3 characterMin = characterPos - boundingBoxSize / 2.0f;
-	glm::vec3 characterMax = characterPos + boundingBoxSize / 2.0f;
-
-	float closestX = std::max(characterMin.x, std::min(snowballPos.x, characterMax.x));
-	float closestY = std::max(characterMin.y, std::min(snowballPos.y, characterMax.y));
-	float closestZ = std::max(characterMin.z, std::min(snowballPos.z, characterMax.z));
-
-	glm::vec3 closestPoint(closestX, closestY, closestZ);
-
-	glm::vec3 distance = snowballPos - closestPoint;
-	float distanceSquared = glm::dot(distance, distance);
-
-	return distanceSquared <= (snowballRadius * snowballRadius);
-}
-
-void checkAllSnowballCollisions()
-{
-	for (const auto& snowball : snowballs) {
-		if (!snowball.getIsActive()) continue;
-
-		if (steve && checkSnowballCharacterCollision(snowball, steve->pos, steve->boundingBoxSize)) {
-			std::cout << "\n=== 경기 종료 ===\nSteve가 눈덩이에 맞았습니다!" << std::endl;
-
-			winner = Winner::ALEX;
-			finishScreen.setWinner(winner);
-			currentGameState = GameState::FINISH_SCREEN;
-			return;
-		}
-
-		if (alex && checkSnowballCharacterCollision(snowball, alex->pos, alex->boundingBoxSize)) {
-			std::cout << "\n=== 경기 종료 ===\nAlex가 눈덩이에 맞았습니다!" << std::endl;
-
-			winner = Winner::STEVE;
-			finishScreen.setWinner(winner);
-			currentGameState = GameState::FINISH_SCREEN;
-			return;
-		}
-	}
+    if (gameClient.GetState() == CLIENT_PLAYING)
+        gameClient.OnKeyUp(key);
 }
 
 void SpecialKeyboard(int key, int x, int y)
 {
-	// [11.11] 로비에서는 위·아래 방향키로 방 선택만 바꾼다.
-	if (gameClient.GetState() == CLIENT_LOBBY) {
-		if (key == GLUT_KEY_UP) gameClient.MoveRoomSelection(-1);
-		else if (key == GLUT_KEY_DOWN) gameClient.MoveRoomSelection(1);
-		glutPostRedisplay();
-		return;
-	}
+    // [11.11] 로비에서는 위·아래 방향키로 방 선택만 바꾼다.
+    if (gameClient.GetState() != CLIENT_LOBBY) return;
 
-	if (currentGameState == GameState::TITLE_SCREEN) {
-		return;
-	}
-
-	input.pressSpecial(key);
-
-// 	float deltaTime = 0.016f;
-// 	if (!splitScreenMode || currentGameState == GameState::THIRD_PERSON_MODE) {
-// 		camera.processSpecialKeyboard(key);
-// 		cameraPos = camera.position;
-// 		cameraFront = camera.front;
-// 		cameraUp = camera.up;
-// 	}
-
-	glutPostRedisplay();
+    if (key == GLUT_KEY_UP) gameClient.MoveRoomSelection(-1);
+    else if (key == GLUT_KEY_DOWN) gameClient.MoveRoomSelection(1);
+    glutPostRedisplay();
 }
-
-void SpecialKeyboardUp(int key, int x, int y)
-{
-	if (currentGameState == GameState::TITLE_SCREEN) {
-		return;
-	}
-
-	input.releaseSpecial(key);
-	glutPostRedisplay();
-}
-
 void OnMouseButton(int button, int state, int x, int y)
 {
     // [11.20] 경기 중 마우스 입력을 차징과 던지기 처리로 넘긴다.
@@ -1031,34 +619,6 @@ void OnMouseButton(int button, int state, int x, int y)
 		glutPostRedisplay();
 		return;
 	}
-	if (currentGameState == GameState::TITLE_SCREEN) {
-		return;
-	}
-
-// 	// 마우스 휠로 줌 인/아웃
-// 	if (button == 3) { // 휠 위로
-// 		if (splitScreenMode) {
-// 			steveCamera.processMouseScroll(1);
-// 			alexCamera.processMouseScroll(1);
-// 		}
-// 		else {
-// 			camera.processMouseScroll(1);
-// 			cameraPos = camera.position;
-// 		}
-// 		glutPostRedisplay();
-// 	}
-// 	else if (button == 4) { // 휠 아래로
-// 		if (splitScreenMode) {
-// 			steveCamera.processMouseScroll(-1);
-// 			alexCamera.processMouseScroll(-1);
-// 		}
-// 		else {
-// 			camera.processMouseScroll(-1);
-// 			cameraPos = camera.position;
-// 		}
-// 		glutPostRedisplay();
-// 	}
-
 }
 
 void OnMouseMove(int x, int y)
@@ -1260,48 +820,6 @@ GLvoid Drawscene()
 
 	glutSwapBuffers();
 }
-
-// 	if (currentGameState == GameState::TITLE_SCREEN) {
-// 		titleScreen.render(shaderProgramID);
-// 		glutSwapBuffers();
-// 		return;
-// 	}
-// 	if (currentGameState == GameState::FINISH_SCREEN) {
-// 		finishScreen.render(shaderProgramID);
-// 		glutSwapBuffers();
-// 		return;
-// 	}
-
-// 	int winW = glutGet(GLUT_WINDOW_WIDTH);
-// 	int winH = glutGet(GLUT_WINDOW_HEIGHT);
-// 	if (winW <= 0) winW = WinX;
-// 	if (winH <= 0) winH = WinY;
-// 	if (splitScreenMode && currentGameState == GameState::FIRST_PERSON_MODE) {
-// 		if (steve) steveCamera.updateFromCharacterPosition(steve->pos);
-// 		if (alex) alexCamera.updateFromCharacterPosition(alex->pos);
-// 		// 왼쪽: Steve
-// 		glViewport(0, 0, winW / 2, winH);
-// 		glm::mat4 steveView = steveCamera.getViewMatrix();
-// 		glm::mat4 steveProj = steveCamera.getProjectionMatrix(winW / 2, winH);
-// 		renderWorld(steveView, steveProj);
-// 		glClear(GL_DEPTH_BUFFER_BIT);
-// 		// 오른쪽: Alex
-// 		glViewport(winW / 2, 0, winW - winW / 2, winH);
-// 		glm::mat4 alexView = alexCamera.getViewMatrix();
-// 		glm::mat4 alexProj = alexCamera.getProjectionMatrix(winW - winW / 2, winH);
-// 		renderWorld(alexView, alexProj);
-// 		drawCharacterFaces(winW, winH);
-// 	}
-// 	else {
-// 		glViewport(0, 0, winW, winH);
-// 		glm::mat4 view = camera.getViewMatrix();
-// 		glm::mat4 proj = camera.getProjectionMatrix(winW, winH);
-// 		renderWorld(view, proj);
-// 	}
-
-// GLvoid drawSplitScreen()
-// {
-// }
 
 struct LandingMarker {
     glm::vec3 position;
@@ -1651,147 +1169,76 @@ GLvoid renderWorld(const glm::mat4& view, const glm::mat4& projection)
 	if (useTextureLoc != -1) glUniform1i(useTextureLoc, 0);
 	gameMap.render();
 
-    if (gameClient.GetState() == CLIENT_PLAYING) {
-        if (viewPosLoc != -1) glUniform3fv(viewPosLoc, 1, &cameraPos[0]);
-        if (useTextureLoc != -1) glUniform1i(useTextureLoc, 1);
-        const int mySlot = gameClient.GetMySlot();
-        const GLint hitTintLoc = glGetUniformLocation(shaderProgramID, "hitTint");
-        for (int slot = 0; slot < MAX_ROOM_PLAYERS; ++slot) {
-            const ClientObject* player = gameClient.GetObject(slot);
-            const float facing = slot == 0 ? 0.0f : 180.0f;
-            const bool drawPlayer = slot != mySlot;
-            // [11.25] 맞은 캐릭터를 그릴 동안에만 붉은색을 섞는다.
-            glUniform1f(hitTintLoc, drawPlayer ? 0.65f * gameClient.GetHitEffectStrength(slot) : 0.0f);
-            if (matchSteve[slot]) {
-                matchSteve[slot]->pos = player->renderPos;
-                if (drawPlayer) matchSteve[slot]->draw(modelLoc, facing);
-            }
-            if (matchAlex[slot]) {
-                matchAlex[slot]->pos = player->renderPos;
-                if (drawPlayer) matchAlex[slot]->draw(modelLoc, facing - 180.0f);
-            }
+    if (viewPosLoc != -1) glUniform3fv(viewPosLoc, 1, &cameraPos[0]);
+    if (useTextureLoc != -1) glUniform1i(useTextureLoc, 1);
+    const int mySlot = gameClient.GetMySlot();
+    const GLint hitTintLoc = glGetUniformLocation(shaderProgramID, "hitTint");
+    for (int slot = 0; slot < MAX_ROOM_PLAYERS; ++slot) {
+        const ClientObject* player = gameClient.GetObject(slot);
+        const float facing = slot == 0 ? 0.0f : 180.0f;
+        const bool drawPlayer = slot != mySlot;
+        // [11.25] 맞은 캐릭터를 그릴 동안에만 붉은색을 섞는다.
+        glUniform1f(hitTintLoc, drawPlayer ? 0.65f * gameClient.GetHitEffectStrength(slot) : 0.0f);
+        if (matchSteve[slot]) {
+            matchSteve[slot]->pos = player->renderPos;
+            if (drawPlayer) matchSteve[slot]->draw(modelLoc, facing);
         }
-        glUniform1f(hitTintLoc, 0.0f);
-
-        // [12.1] 방패는 시점과 관계없이 사용하는 캐릭터의 위치를 따라간다.
-        for (int slot = 0; slot < MAX_ROOM_PLAYERS; ++slot) {
-            const ClientObject* player = gameClient.GetObject(slot);
-            if (player && player->shieldActive) {
-                DrawMatchShield(player->renderPos, slot);
-            }
+        if (matchAlex[slot]) {
+            matchAlex[slot]->pos = player->renderPos;
+            if (drawPlayer) matchAlex[slot]->draw(modelLoc, facing - 180.0f);
         }
-
-        std::vector<SnowWallVisual> walls;
-        // [11.23] 저장된 눈덩이를 서버가 알려 준 표시 위치에 그린다.
-        for (const auto& entry : gameClient.GetObjects()) {
-            const ClientObject& object = entry.second;
-            if (object.type == OBJ_SNOWBALL) {
-                matchSnowball->setPosition(object.renderPos);
-                // [12.1] 서버가 강화했다고 알려 준 눈덩이에만 붉은 눈 무늬를 씌운다.
-                const GLuint texture = object.powered ? poweredSnowballTexture : 0;
-                matchSnowball->render(shaderProgramID, glm::vec3(1.0f), texture);
-            } else if (object.type == OBJ_SNOW_WALL) {
-                // [11.26] 이번 프레임에 표시할 눈 벽의 중심과 높이를 모은다.
-                walls.push_back({ object.renderPos, object.height });
-            }
-        }
-        matchSnowWalls.setWallVisuals(std::move(walls));
-        matchSnowWalls.render(shaderProgramID);
-
-        // [12.1] 강화가 켜진 자리마다 해당 진영 바닥에 아우라를 그린다.
-        const ULONGLONG nowMs = GetTickCount64();
-        for (int slot = 0; slot < MAX_ROOM_PLAYERS; ++slot) {
-            const ClientObject* player = gameClient.GetObject(slot);
-            if (!player) continue;
-            if (player->powerUpActive) {
-                DrawPowerUpAura(player->renderPos, nowMs);
-            }
-            const ULONGLONG blockMs = gameClient.GetLastShieldBlockMs(slot);
-            if (blockMs != 0) {
-                DrawShieldBlockEffect(player->renderPos, slot, nowMs - blockMs);
-            }
-        }
-
-        // [11.24] 내 차징 중에만 예상 착지점을 바닥에 그린다.
-        float chargeSeconds;
-        if (gameClient.TryGetChargeSeconds(chargeSeconds)) {
-            DrawLandingMarker(PredictSnowballMarker(*gameClient.GetObject(mySlot), mySlot, chargeSeconds));
-        }
-        return;
     }
-	if (useTextureLoc != -1) glUniform1i(useTextureLoc, 1);
-	snowSystem.render(shaderProgramID);
+    glUniform1f(hitTintLoc, 0.0f);
 
-	if (useTextureLoc != -1) glUniform1i(useTextureLoc, 1);
+    // [12.1] 방패는 시점과 관계없이 사용하는 캐릭터의 위치를 따라간다.
+    for (int slot = 0; slot < MAX_ROOM_PLAYERS; ++slot) {
+        const ClientObject* player = gameClient.GetObject(slot);
+        if (player && player->shieldActive) {
+            DrawMatchShield(player->renderPos, slot);
+        }
+    }
 
-	if (steve) {
-		steve->draw(modelLoc);
-	}
-	if (alex) {
-		alex->draw(modelLoc);
-	}
+    std::vector<SnowWallVisual> walls;
+    // [11.23] 저장된 눈덩이를 서버가 알려 준 표시 위치에 그린다.
+    for (const auto& entry : gameClient.GetObjects()) {
+        const ClientObject& object = entry.second;
+        if (object.type == OBJ_SNOWBALL) {
+            matchSnowball->setPosition(object.renderPos);
+            // [12.1] 서버가 강화했다고 알려 준 눈덩이에만 붉은 눈 무늬를 씌운다.
+            const GLuint texture = object.powered ? poweredSnowballTexture : 0;
+            matchSnowball->render(shaderProgramID, glm::vec3(1.0f), texture);
+        } else if (object.type == OBJ_SNOW_WALL) {
+            // [11.26] 이번 프레임에 표시할 눈 벽의 중심과 높이를 모은다.
+            walls.push_back({ object.renderPos, object.height });
+        }
+    }
+    matchSnowWalls.setWallVisuals(std::move(walls));
+    matchSnowWalls.render(shaderProgramID);
 
-	if (useTextureLoc != -1) glUniform1i(useTextureLoc, 0);
-	for (const auto& snowball : snowballs) {
-		snowball.render(shaderProgramID, glm::vec3(1.0f));
-	}
+    // [12.1] 강화가 켜진 자리마다 해당 진영 바닥에 아우라를 그린다.
+    const ULONGLONG nowMs = GetTickCount64();
+    for (int slot = 0; slot < MAX_ROOM_PLAYERS; ++slot) {
+        const ClientObject* player = gameClient.GetObject(slot);
+        if (!player) continue;
+        if (player->powerUpActive) {
+            DrawPowerUpAura(player->renderPos, nowMs);
+        }
+        const ULONGLONG blockMs = gameClient.GetLastShieldBlockMs(slot);
+        if (blockMs != 0) {
+            DrawShieldBlockEffect(player->renderPos, slot, nowMs - blockMs);
+        }
+    }
+
+    // [11.24] 내 차징 중에만 예상 착지점을 바닥에 그린다.
+    float chargeSeconds;
+    if (gameClient.TryGetChargeSeconds(chargeSeconds)) {
+        DrawLandingMarker(PredictSnowballMarker(*gameClient.GetObject(mySlot), mySlot, chargeSeconds));
+    }
 }
 
 GLvoid Reshape(int w, int h)
 {
 	glViewport(0, 0, w, h);
-}
-
-// void updateStevePosition(float deltaTime)
-// {
-// 	steve->moveDir = glm::vec2(0.0f, 0.0f);
-// 	if (splitScreenMode) {
-// 		if (input.isKeyDown('w') || input.isKeyDown('W')) steve->moveDir.y += 1.0f;
-// 		if (input.isKeyDown('s') || input.isKeyDown('S')) steve->moveDir.y += -1.0f;
-// 		if (input.isKeyDown('a') || input.isKeyDown('A')) steve->moveDir.x += 1.0f;
-// 		if (input.isKeyDown('d') || input.isKeyDown('D')) steve->moveDir.x += -1.0f;
-// 	}
-// 	else {
-// 		if (input.isKeyDown('w') || input.isKeyDown('W')) steve->moveDir.x += 1.0f;
-// 		if (input.isKeyDown('s') || input.isKeyDown('S')) steve->moveDir.x += -1.0f;
-// 		if (input.isKeyDown('a') || input.isKeyDown('A')) steve->moveDir.y += -1.0f;
-// 		if (input.isKeyDown('d') || input.isKeyDown('D')) steve->moveDir.y += 1.0f;
-// 	}
-// }
-// void updateAlexPosition(float deltaTime)
-// {
-// 	alex->moveDir = glm::vec2(0.0f, 0.0f);
-// 	if (splitScreenMode) {
-// 		if (input.isKeyDown('i') || input.isKeyDown('I')) alex->moveDir.y += -1.0f;
-// 		if (input.isKeyDown('k') || input.isKeyDown('K')) alex->moveDir.y += 1.0f;
-// 		if (input.isKeyDown('j') || input.isKeyDown('J')) alex->moveDir.x += -1.0f;
-// 		if (input.isKeyDown('l') || input.isKeyDown('L')) alex->moveDir.x += 1.0f;
-// 	}
-// 	else {
-// 		if (input.isKeyDown('i') || input.isKeyDown('I')) alex->moveDir.x += 1.0f;
-// 		if (input.isKeyDown('k') || input.isKeyDown('K')) alex->moveDir.x += -1.0f;
-// 		if (input.isKeyDown('j') || input.isKeyDown('J')) alex->moveDir.y += -1.0f;
-// 		if (input.isKeyDown('l') || input.isKeyDown('L')) alex->moveDir.y += 1.0f;
-// 	}
-// }
-
-void checkSteveMoving()
-{
-	bool moving = input.isKeyDown('w') || input.isKeyDown('W') ||
-		input.isKeyDown('s') || input.isKeyDown('S') ||
-		input.isKeyDown('a') || input.isKeyDown('A') ||
-		input.isKeyDown('d') || input.isKeyDown('D');
-	if (!moving && steve) steve->changeState(1, 0);
-}
-
-
-void checkAlexMoving()
-{
-	bool moving = input.isKeyDown('i') || input.isKeyDown('I') ||
-		input.isKeyDown('j') || input.isKeyDown('J') ||
-		input.isKeyDown('k') || input.isKeyDown('K') ||
-		input.isKeyDown('l') || input.isKeyDown('L');
-	if (!moving && alex) alex->changeState(1, 0);
 }
 
 template<class CharacterType>
@@ -1839,49 +1286,6 @@ void TimerFunction(int value)
             UpdateMatchCharacter(matchAlex[slot], player, animationDt);
         }
     }
-
-	if (gameClient.GetState() == CLIENT_PLAYING || currentGameState == GameState::TITLE_SCREEN) {
-		glutPostRedisplay();
-		glutTimerFunc(16, TimerFunction, 1);
-		return;
-	}
-
-	float deltaTime = 0.016f;
-
-	snowSystem.updateAnimations(deltaTime);
-
-	for (auto& sb : snowballs) sb.update(deltaTime, snowSystem, gameMap);
-	snowballs.erase(std::remove_if(snowballs.begin(), snowballs.end(),
-		[](const Snowball& s) { return !s.getIsActive(); }), snowballs.end());
-
-	checkAllSnowballCollisions();
-
-	if (steve && steveCharging && steve->armState == 2) {
-		float currentTime = glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
-		float chargeTime = currentTime - steveChargeStartTime;
-		float chargeRatio = std::min(chargeTime / maxChargeTime, 1.0f);
-		steve->armAngle = -glm::radians(180.0f) * chargeRatio;
-	}
-	if (alex && alexCharging && alex->armState == 2) {
-		float currentTime = glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
-		float chargeTime = currentTime - alexChargeStartTime;
-		float chargeRatio = std::min(chargeTime / maxChargeTime, 1.0f);
-		alex->armAngle = -glm::radians(180.0f) * chargeRatio;
-	}
-
-	// 캐릭터 업데이트
-	// updateStevePosition(deltaTime);
-	// updateAlexPosition(deltaTime);
-
-	if (steve) steve->update(gameMap, snowSystem);
-	if (alex) alex->update(gameMap, snowSystem);
-
-	checkSteveMoving();
-	checkAlexMoving();
-
-	// cameraPos = camera.position;
-	// cameraFront = camera.front;
-	// cameraUp = camera.up;
 
 	glutPostRedisplay();
 	glutTimerFunc(16, TimerFunction, 1);

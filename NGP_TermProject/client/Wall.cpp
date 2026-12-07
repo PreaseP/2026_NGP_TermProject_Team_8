@@ -40,7 +40,6 @@ void Wall::render() const
     GLint lightPosLoc = glGetUniformLocation(shaderProgramID, "lightPos");
     GLint lightColorLoc = glGetUniformLocation(shaderProgramID, "lightColor");
     GLint viewPosLoc = glGetUniformLocation(shaderProgramID, "viewPos");
-    GLint vColorLoc = glGetUniformLocation(shaderProgramID, "vColor");
     GLint lightingEnabledLoc = glGetUniformLocation(shaderProgramID, "lightingEnabled");
     
     if (lightingEnabledLoc != -1) {

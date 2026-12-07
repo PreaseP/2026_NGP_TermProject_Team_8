@@ -6,13 +6,6 @@
 struct RoomSummary; // [11.10] 화면에서 읽을 방 요약 정보
 struct RoomPlayerInfo; // [11.12] 화면에서 읽을 참가자 정보
 
-enum class GameState {
-    TITLE_SCREEN,
-    FIRST_PERSON_MODE,
-    // THIRD_PERSON_MODE,
-    FINISH_SCREEN
-};
-
 class TitleScreen {
 public:
     TitleScreen();
@@ -24,7 +17,6 @@ public:
         int selectedRoomIndex, const std::string& error) const; // [11.10] 로비 이미지와 방 정보를 그린다. [11.11] 선택 위치와 오류 안내도 받는다.
     void renderRoomEntry(GLuint shaderProgram, int roomId, int slot,
         const RoomPlayerInfo* players) const; // [11.11] 입장 성공과 지정된 방·자리를 표시한다. [11.12] 참가자 정보도 표시한다.
-    GameState handleKeyInput(unsigned char key) const;
     void cleanup();
     // [11.7] 로그인 입력·버튼과 로그인 성공 후 로비 안내를 그린다.
     void renderLoginUI(GLuint shaderProgram, const char* name, const std::string& error, bool lobby,
@@ -50,7 +42,6 @@ public:
 
 private:
     void initializeBuffers();
-    void renderText(const std::string& text, float x, float y, float scale) const;
     void loadTitleTexture();
     void loadStartTexture(); // [11.7] 투명 PNG 버튼을 불러온다.
     void loadLobbyTexture(const char* path, GLuint& textureId); // [11.10] 로비 PNG를 텍스처로 준비한다.

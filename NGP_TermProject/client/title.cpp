@@ -184,33 +184,7 @@ void TitleScreen::render(GLuint shaderProgram) const {
         glBindTexture(GL_TEXTURE_2D, 0);
     }
 
-    renderText("MINECRAFT SNOWBALL FIGHT", 0.0f, 0.3f, 2.0f);
-    renderText("1 - First Person Mode", 0.0f, 0.0f, 1.0f);
-    // renderText("3 - Third Person Mode", 0.0f, -0.2f, 1.0f);
-
     glEnable(GL_DEPTH_TEST);
-}
-
-void TitleScreen::renderText(const std::string& text, float x, float y, float scale) const {
-    static bool textDisplayed = false;
-    if (!textDisplayed) {
-        std::cout << "\n=== " << text << " ===" << std::endl;
-        textDisplayed = true;
-    }
-}
-
-GameState TitleScreen::handleKeyInput(unsigned char key) const {
-    switch (key) {
-    case '1':
-        std::cout << "1인칭 모드로 게임 시작!" << std::endl;
-        return GameState::FIRST_PERSON_MODE;
-    //     case '3':
-    //         std::cout << "3인칭 모드로 게임 시작!" << std::endl;
-    //         return GameState::THIRD_PERSON_MODE;
-    default:
-        return GameState::TITLE_SCREEN;
-    }
-    return GameState::TITLE_SCREEN;
 }
 
 void TitleScreen::cleanup() {

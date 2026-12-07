@@ -49,10 +49,7 @@ void Ground::render() const
     GLint lightPosLoc = glGetUniformLocation(shaderProgramID, "lightPos");
     GLint lightColorLoc = glGetUniformLocation(shaderProgramID, "lightColor");
     GLint viewPosLoc = glGetUniformLocation(shaderProgramID, "viewPos");
-    GLint vColorLoc = glGetUniformLocation(shaderProgramID, "vColor");
     GLint lightingEnabledLoc = glGetUniformLocation(shaderProgramID, "lightingEnabled");
-    GLint modelLoc = glGetUniformLocation(shaderProgramID, "model");
-    GLint normalMatrixLoc = glGetUniformLocation(shaderProgramID, "normalMatrix");
     
     if (lightingEnabledLoc != -1) {
         glUniform1i(lightingEnabledLoc, 1); // true
