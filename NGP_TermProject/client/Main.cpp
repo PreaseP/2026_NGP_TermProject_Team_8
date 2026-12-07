@@ -625,7 +625,9 @@ void OnMouseMove(int x, int y)
 {
     // [11.12] 마우스 위치를 전달하면 대기실을 그릴 때 이미지를 고른다.
     titleScreen.SetMousePosition(x, y);
-    glutPostRedisplay();
+    // [12.07] 경기 중 화면은 타이머에서 갱신한다.
+    if (gameClient.GetState() != CLIENT_PLAYING)
+        glutPostRedisplay();
 }
 
 void OnMouseEnterLeave(int state)
