@@ -1,24 +1,18 @@
 ﻿#include "Character.h"
-#include "Map.h"
-#include "Snow.h"
 
 
 namespace Steve {
 	class Character {
 	public:
-		Part gBody, gHead, gArmL, gArmR, gLegL, gLegR, gBoundingBox;
+		Part gBody, gHead, gArmL, gArmR, gLegL, gLegR;
 		GLuint textureID;
 		glm::vec3 pos = { 4.5f, 1.5f, 2.0f };
-		glm::vec2 moveDir = { 0.0f, 0.0f }; 
-		GLfloat moveSpeed = 0.085f; 
-		GLfloat throwingSpeed = 1.3f; 
 		GLint armState = 0; // 0: IDLE, 1: RUN, 2: CHARGE, 3: LOWERING
 		GLfloat armAngle = 0.0f;
 		GLfloat armDir = 1.0f; 
 		GLint legState = 0; // 0: IDLE, 1: RUN
 		GLfloat legAngle = 0.0f; 
 		GLfloat legDir = 1.0f; 
-		glm::vec3 boundingBoxSize; 
 
 		Character(const char* texturePath) {
 			textureID = Init::loadTexture(texturePath);
@@ -49,16 +43,6 @@ namespace Steve {
 			glm::vec3 legROffset(0.15f, -(bodyH.y + limbH.y + gap), 0);
 			gLegL = Init::makeCubePart(limbH, legLOffset, legLUVs, headBodyLegFlips, glm::vec3(0, +limbH.y, 0));
 			gLegR = Init::makeCubePart(limbH, legROffset, legRUVs, headBodyLegFlips, glm::vec3(0, +limbH.y, 0));
-
-			float top = headOffset.y + headH.y;
-			float bottom = legLOffset.y - limbH.y;
-			float front = headOffset.z + headH.z;
-			float back = headOffset.z - headH.z;
-			float left = gBody.offset.x - bodyH.x;
-			float right = gBody.offset.x + bodyH.x;
-			boundingBoxSize = glm::vec3(right - left, top - bottom, front - back);
-			gBoundingBox = Init::makeLineCubePart(right - left, top - bottom, front - back);
-			gBoundingBox.offset = glm::vec3((left + right) / 2.0f, (top + bottom) / 2.0f, (front + back) / 2.0f);
 		}
 
 		void changeState(int body, int newState) {
@@ -87,129 +71,7 @@ namespace Steve {
 			armState = 3; // LOWERING
 		}
 
-		bool checkCollision(const glm::vec3& characterMin, const glm::vec3& characterMax, const Block& block) {
-			float blockSize = block.getSize();
-			glm::vec3 blockMin = { block.getX() - blockSize / 2.0f, block.getY() - blockSize / 2.0f, block.getZ() - blockSize / 2.0f };
-			glm::vec3 blockMax = { block.getX() + blockSize / 2.0f, block.getY() + blockSize / 2.0f, block.getZ() + blockSize / 2.0f };
-
-			bool collisionX = characterMin.x <= blockMax.x && characterMax.x >= blockMin.x;
-			bool collisionY = characterMin.y <= blockMax.y && characterMax.y >= blockMin.y;
-			bool collisionZ = characterMin.z <= blockMax.z && characterMax.z >= blockMin.z;
-
-			return collisionX && collisionY && collisionZ;
-		}
-
-		bool isCollidingWithObstacles(const glm::vec3& nextPos, const Map& map) {
-			glm::vec3 halfSize = boundingBoxSize / 2.0f;
-			glm::vec3 characterMin = nextPos + gBoundingBox.offset - halfSize;
-			glm::vec3 characterMax = nextPos + gBoundingBox.offset + halfSize;
-
-			const Wall& wall = map.getWall();
-			for (size_t i = 0; i < wall.getBlockCount(); ++i) {
-				if (checkCollision(characterMin, characterMax, wall.getBlock(i))) {
-					return true;
-				}
-			}
-
-			return false; 
-		}
-
-		int isCollidingWithSnow(const glm::vec3& checkPos, const Snow& snow) {
-			glm::vec3 halfSize = boundingBoxSize / 2.0f;
-			glm::vec3 characterMin = checkPos + gBoundingBox.offset - halfSize;
-			glm::vec3 characterMax = checkPos + gBoundingBox.offset + halfSize;
-
-			int minGridX = static_cast<int>(floor(characterMin.x));
-			int maxGridX = static_cast<int>(ceil(characterMax.x));
-			int minGridZ = static_cast<int>(floor(characterMin.z));
-			int maxGridZ = static_cast<int>(ceil(characterMax.z));
-
-			for (int gx = minGridX; gx <= maxGridX; ++gx) {
-				for (int gz = minGridZ; gz <= maxGridZ; ++gz) {
-					float snowHeight = snow.getSnowHeightAt(gx, gz);
-					if (snowHeight > 0) {
-						glm::vec3 blockMin = { gx - 0.5f, 0.0f, gz - 0.5f };
-						glm::vec3 blockMax = { gx + 0.5f, snowHeight, gz + 0.5f };
-
-						bool collisionX = characterMin.x <= blockMax.x && characterMax.x >= blockMin.x;
-						bool collisionZ = characterMin.z <= blockMax.z && characterMax.z >= blockMin.z;
-
-						if (collisionX && collisionZ) {
-							if (snowHeight >= 1.0f) return 2;
-							if (snowHeight >= 0.5f) return 1;
-						}
-					}
-				}
-			}
-			return 0; 
-		}
-
-		bool isOutsideFrontGround(const glm::vec3& nextPos, const Map& map) {
-			glm::vec3 halfSize = boundingBoxSize / 2.0f;
-			glm::vec3 characterMin = nextPos + gBoundingBox.offset - halfSize;
-			glm::vec3 characterMax = nextPos + gBoundingBox.offset + halfSize;
-
-			const Ground& frontGround = map.getFrontGround();
-			const Block& firstBlock = frontGround.getBlock(0, 0);
-			const Block& lastBlock = frontGround.getBlock(frontGround.getWidth() - 1, frontGround.getDepth() - 1);
-			float blockSize = firstBlock.getSize();
-
-			float minX = firstBlock.getX() - blockSize / 2.0f;
-			float maxX = lastBlock.getX() + blockSize / 2.0f;
-			float minZ = firstBlock.getZ() - blockSize / 2.0f;
-			float maxZ = lastBlock.getZ() + blockSize / 2.0f;
-
-			if (characterMin.x < minX || characterMax.x > maxX || characterMin.z < minZ || characterMax.z > maxZ) {
-				return true;
-			}
-
-			return false; 
-		}
-
-		void update(const Map& map, const Snow& snow) {
-			const bool isMoving = (moveDir.x != 0.0f || moveDir.y != 0.0f);
-			if (isMoving) {
-				if (armState < 2) changeState(0, 1);
-				changeState(1, 1);
-			}
-			else {
-				if (armState < 2) changeState(0, 0);
-				changeState(1, 0);
-			}
-
-			int snowTypeAtPos = isCollidingWithSnow(pos, snow);
-			float currentMoveSpeed = moveSpeed;
-			if (snowTypeAtPos == 1) currentMoveSpeed *= 0.5f;
-			const float maxMoveSpeed = 1.5f;
-			if (currentMoveSpeed > maxMoveSpeed) currentMoveSpeed = maxMoveSpeed;
-
-			glm::vec2 dir = moveDir;
-			float len = glm::length(dir);
-			if (len > 1e-4f) dir /= len;
-
-			glm::vec3 nextPos = pos;
-
-			nextPos.x += dir.x * currentMoveSpeed;
-			bool canMoveX = (isCollidingWithSnow(nextPos, snow) < 2) &&
-				(!isCollidingWithObstacles(nextPos, map)) &&
-				(!isOutsideFrontGround(nextPos, map));
-			if (canMoveX) {
-				pos.x = nextPos.x;
-			}
-
-			nextPos = pos;
-			nextPos.z += dir.y * currentMoveSpeed;
-			bool canMoveZ = (isCollidingWithSnow(nextPos, snow) < 2) &&
-				(!isCollidingWithObstacles(nextPos, map)) &&
-				(!isOutsideFrontGround(nextPos, map));
-			if (canMoveZ) {
-				pos.z = nextPos.z;
-			}
-
-			updateAnimation(0.016f, isMoving);
-		}
-
-		void updateAnimation(float dt, bool isMoving, bool serverControlled = false) {
+		void updateAnimation(float dt) {
 			const float frameScale = dt / 0.016f;
 			switch (armState) {
 			case 0: // IDLE
@@ -227,10 +89,6 @@ namespace Steve {
 				armAngle += lowerSpeed * frameScale;
 				if (armAngle >= 0.0f) {
 					armAngle = 0.0f;
-					if (!serverControlled) {
-						if (isMoving) changeState(0, 1);
-						else changeState(0, 0);
-					}
 				}
 			}
 			break;
@@ -245,13 +103,6 @@ namespace Steve {
 					legDir = -legDir;
 				break;
 			}
-		}
-
-		void drawBoundingBox(GLuint modelLoc, const glm::mat4& M) {
-			glUniformMatrix4fv(modelLoc, 1, GL_FALSE, &M[0][0]);
-			glBindVertexArray(gBoundingBox.vao);
-			glDrawArrays(GL_LINES, 0, gBoundingBox.count);
-			glBindVertexArray(0);
 		}
 
 		void draw(GLuint modelLoc, float facingOffset = 0.0f) {

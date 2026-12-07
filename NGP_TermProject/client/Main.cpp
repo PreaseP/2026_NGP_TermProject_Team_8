@@ -88,7 +88,7 @@ void ReleaseCharacter(CharacterType*& character) {
     if (!character) return;
     for (Part* part : { &character->gBody, &character->gHead,
         &character->gArmL, &character->gArmR, &character->gLegL,
-        &character->gLegR, &character->gBoundingBox }) {
+        &character->gLegR }) {
         ReleasePart(*part);
     }
     glDeleteTextures(1, &character->textureID);
@@ -743,8 +743,7 @@ GLvoid Drawscene()
                 }
             }
             // [11.23] 그리기에 쓸 눈덩이 모양을 경기 시작 때 한 번 준비한다.
-            matchSnowball = new Snowball(glm::vec3(0.0f),
-                glm::vec3(0.0f, 0.0f, 1.0f), 0.0f, 0.15f);
+            matchSnowball = new Snowball(0.15f);
             matchSceneInitialized = true;
         }
         const int winW = std::max(1, glutGet(GLUT_WINDOW_WIDTH));
@@ -1267,7 +1266,7 @@ void UpdateMatchCharacter(CharacterType* character, const ClientObject& player, 
             character->armAngle - glm::radians(180.0f) * dt / maxChargeTime);
     }
     character->changeState(1, isMoving ? 1 : 0);
-    character->updateAnimation(dt, isMoving, true);
+    character->updateAnimation(dt);
 }
 
 void TimerFunction(int value)

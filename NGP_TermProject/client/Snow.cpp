@@ -2,7 +2,6 @@
 #include "Map.h"
 #include "stb_image.h"
 #include <iostream>
-#include <cmath>
 #include <algorithm>
 
 Snow::Snow(const std::string& texturePath) : texturePath(texturePath)
@@ -31,7 +30,6 @@ void Snow::cleanup()
     vao = vbo = nbo = tbo = alphaVBO = textureID = 0;
     textureLoaded = false;
     totalVertexCount = 0;
-    snowData.clear();
     wallVisuals.clear();
     needsUpdate = true;
 }
@@ -81,122 +79,6 @@ void Snow::loadTexture() const
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
-bool Snow::isValidGroundPosition(float x, float z) const
-{
-    if (x < 0 || x >= MAP_WIDTH * BLOCK_SIZE) {
-        return false;
-    }
-
-    bool frontGroundArea = (z >= 0 && z < 5.0f * BLOCK_SIZE);
-  
-    bool backGroundArea = (z >= 10.0f * BLOCK_SIZE && z < MAP_DEPTH * BLOCK_SIZE);
-
-    return frontGroundArea || backGroundArea;
-}
-
-void Snow::addSnowAt(float x, float z)
-{
-    std::cout << "애니메이션과 함께 눈 생성 시도: (" << x << ", " << z << ")" << std::endl;
-
-    if (!isValidGroundPosition(x, z)) {
-        std::cout << "Ground가 아닌 위치입니다: (" << x << ", " << z << ")" << std::endl;
-        return;
-    }
-
-    auto gridPos = worldToGrid(x, z);
-    int targetGridX = gridPos.first;
-    int targetGridZ = gridPos.second;
-
-    if (!canSnowBeGenerated(targetGridX, targetGridZ)) {
-        std::cout << "눈 생성 불가: 조건을 만족하지 않음" << std::endl;
-        return;
-    }
-
-    auto& snowAnimData = snowData[{targetGridX, targetGridZ}];
-    
-    float previousHeight = snowAnimData.targetHeight;
-    
-    float newTargetHeight = previousHeight + 0.5f;
-    if (newTargetHeight > 3.0f) {
-        newTargetHeight = 3.0f;
-        std::cout << "이미 최대 높이에 도달했습니다." << std::endl;
-        return;
-    }
-
-    snowAnimData.targetHeight = newTargetHeight;
-    snowAnimData.currentHeight = previousHeight;
-    snowAnimData.animationTime = 0.0f;
-    snowAnimData.animationDuration = defaultAnimationDuration;
-    snowAnimData.isAnimating = true;
-    
-    snowAnimData.alphaValue = (previousHeight > 0.0f) ? 1.0f : 0.0f;
-    
-    needsUpdate = true;
-
-    std::cout << "눈 애니메이션 시작! - 그리드(" << targetGridX << ", " << targetGridZ
-              << ") 시작 높이: " << previousHeight << " -> 목표 높이: " << newTargetHeight << std::endl;
-}
-
-void Snow::updateAnimations(float deltaTime)
-{
-    bool hasActiveAnimations = false;
-    
-    for (auto& pair : snowData) {
-        auto& animData = pair.second;
-        
-        if (animData.isAnimating) {
-            hasActiveAnimations = true;
-            animData.animationTime += deltaTime;
-            
-            float progress = animData.animationTime / animData.animationDuration;
-            progress = std::min(progress, 1.0f);
-            
-            float startHeight = animData.targetHeight - 0.5f;
-            if (startHeight < 0.0f) startHeight = 0.0f;
-            
-            float easedProgress = easeOutQuart(progress);
-            float heightDifference = animData.targetHeight - startHeight;
-            animData.currentHeight = startHeight + (heightDifference * easedProgress);
-            
-            if (startHeight <= 0.0f) {
-                float fadeProgress = easeInOut(progress);
-                animData.alphaValue = fadeProgress;
-            } else {
-                animData.alphaValue = 1.0f;
-            }
-            
-            if (progress >= 1.0f) {
-                animData.isAnimating = false;
-                animData.currentHeight = animData.targetHeight;
-                animData.alphaValue = 1.0f;
-                std::cout << "눈 애니메이션 완료 - 시작: " << startHeight 
-                         << " -> 최종 높이: " << animData.targetHeight << std::endl;
-            }
-            
-            needsUpdate = true;
-        }
-    }
-    
-    if (hasActiveAnimations) {
-        needsUpdate = true;
-    }
-}
-
-float Snow::easeOutQuart(float t) const
-{
-    return 1.0f - std::pow(1.0f - t, 4.0f);
-}
-
-float Snow::easeInOut(float t) const
-{
-    if (t < 0.5f) {
-        return 2.0f * t * t;
-    }
-    else {
-        return 1.0f - std::pow(-2.0f * t + 2.0f, 2.0f) / 2.0f;
-    }
-}
-
 // [11.26] 그릴 눈 벽의 위치나 높이가 바뀔 때만 모양을 다시 만든다.
 void Snow::setWallVisuals(std::vector<SnowWallVisual> walls)
 {
@@ -204,36 +86,6 @@ void Snow::setWallVisuals(std::vector<SnowWallVisual> walls)
 
     wallVisuals.swap(walls);
     needsUpdate = true;
-}
-
-float Snow::getSnowHeightAt(int gridX, int gridZ) const
-{
-    auto it = snowData.find({ gridX, gridZ });
-    return (it != snowData.end()) ? it->second.currentHeight : 0.0f;
-}
-
-float Snow::getSnowHeightAtWorld(float x, float z) const
-{
-    auto gridPos = worldToGrid(x, z);
-    return getSnowHeightAt(gridPos.first, gridPos.second);
-}
-
-std::pair<int, int> Snow::worldToGrid(float x, float z) const
-{
-    int gridX = static_cast<int>(std::floor(x / BLOCK_SIZE));
-    int gridZ = static_cast<int>(std::floor(z / BLOCK_SIZE));
-    return { gridX, gridZ };
-}
-
-glm::vec3 Snow::gridToWorld(int gridX, int gridZ, float height) const
-{
-    float worldX = gridX * BLOCK_SIZE;
-    float worldZ = gridZ * BLOCK_SIZE;
-
-    const float GROUND_TOP = 0.5f;
-    float worldY = GROUND_TOP + height / 2.0f;
-
-    return glm::vec3(worldX, worldY, worldZ);
 }
 
 void Snow::updateBuffers() const
@@ -266,22 +118,6 @@ void Snow::updateBuffers() const
             }
         }
     };
-
-    for (const auto& pair : snowData) {
-        int gridX = pair.first.first;
-        int gridZ = pair.first.second;
-        const auto& animData = pair.second;
-
-        if (animData.currentHeight <= 0.0f) continue;
-
-        glm::vec3 worldPos = gridToWorld(gridX, gridZ, animData.currentHeight);
-
-        generateSnowBlock(worldPos.x, worldPos.y, worldPos.z,
-            BLOCK_SIZE, animData.currentHeight, BLOCK_SIZE,
-            allVertices, allNormals, allTexCoords, allAlphas,
-            animData.alphaValue);
-        addOutline(worldPos, animData.currentHeight);
-    }
 
     // [11.26] 경기에서 받은 중심과 표시 높이로 기존 눈 블록을 만든다.
     for (const SnowWallVisual& wall : wallVisuals) {
@@ -401,7 +237,7 @@ void Snow::generateSnowBlock(float x, float y, float z, float width, float heigh
 
 void Snow::render(GLuint shaderProgram) const
 {
-    if (snowData.empty() && wallVisuals.empty()) return;
+    if (wallVisuals.empty()) return;
 
     if (needsUpdate) {
         updateBuffers();
@@ -449,101 +285,4 @@ void Snow::render(GLuint shaderProgram) const
         glDisable(GL_BLEND);
         glBindTexture(GL_TEXTURE_2D, 0);
     }
-}
-
-void Snow::clearAll()
-{
-    std::cout << "모든 눈 제거: " << snowData.size() << "개 블록" << std::endl;
-    snowData.clear();
-    wallVisuals.clear();
-    needsUpdate = true;
-    totalVertexCount = 0;
-}
-
-bool Snow::canSnowBeGenerated(int gridX, int gridZ) const
-{
-    if (getSnowHeightAt(gridX, gridZ) >= 3.0f) {
-        std::cout << "이미 최대 높이의 눈이 쌓여있음" << std::endl;
-        return false;
-    }
-
-    if (isAdjacentToWall(gridX, gridZ)) {
-        std::cout << "벽에 인접한 위치 - 눈 생성 가능" << std::endl;
-        return true;
-    }
-
-    if (isAdjacentToMaxHeightSnow(gridX, gridZ)) {
-        std::cout << "최대 높이 눈에 인접한 위치 - 눈 생성 가능" << std::endl;
-        return true;
-    }
-
-    std::cout << "격자(" << gridX << ", " << gridZ << ")는 생성 조건을 만족하지 않음" << std::endl;
-    return false;
-}
-
-bool Snow::isAdjacentToMaxHeightSnow(int gridX, int gridZ) const
-{
-    int directions[4][2] = {
-        {0, 1},   // 위쪽
-        {0, -1},  // 아래쪽
-        {1, 0},   // 오른쪽
-        {-1, 0}   // 왼쪽
-    };
-
-    for (int i = 0; i < 4; i++) {
-        int checkX = gridX + directions[i][0];
-        int checkZ = gridZ + directions[i][1];
-
-        float adjacentHeight = getSnowHeightAt(checkX, checkZ);
-        if (adjacentHeight >= 1.0f) {
-            std::cout << "인접 위치(" << checkX << ", " << checkZ << ")에 최대 높이 눈 존재 (높이: "
-                << adjacentHeight << ")" << std::endl;
-            return true;
-        }
-    }
-
-    return false;
-}
-
-bool Snow::isAdjacentToWall(int gridX, int gridZ) const
-{
-    if (gridZ >= 0 && gridZ < 5) {
-        if (gridZ == 0) {
-            std::cout << "앞쪽 벽(z=0)에 인접" << std::endl;
-            return true;
-        }
-
-        if (gridX == 0 || gridX == 9) { // MAP_WIDTH-1 = 9
-            std::cout << "좌우 벽(x=" << gridX << ")에 인접" << std::endl;
-            return true;
-        }
-
-        if (gridZ == 4) {
-            std::cout << "중간 공간 경계(z=4)에 인접" << std::endl;
-            return true;
-        }
-    }
-    else if (gridZ >= 10 && gridZ < 15) {
-        if (gridZ == 14) {
-            std::cout << "뒤쪽 벽(z=14)에 인접" << std::endl;
-            return true;
-        }
-
-        if (gridX == 0 || gridX == 9) {
-            std::cout << "좌우 벽(x=" << gridX << ")에 인접" << std::endl;
-            return true;
-        }
-
-        if (gridZ == 10) {
-            std::cout << "중간 공간 경계(z=10)에 인접" << std::endl;
-            return true;
-        }
-    }
-
-    return false;
-}
-
-bool Snow::isAdjacentToExistingSnow(int gridX, int gridZ) const
-{
-    return isAdjacentToMaxHeightSnow(gridX, gridZ);
 }
