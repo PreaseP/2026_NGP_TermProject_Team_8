@@ -4,8 +4,23 @@
 #include <gl/glm/ext.hpp>
 #include <gl/glm/gtc/matrix_transform.hpp>
 #include <iostream>
+#include <unordered_map>
 
 #include "stb_image.h"
+
+namespace {
+    std::unordered_map<std::string, GLuint> sharedTextures;
+
+    struct UniformLocations {
+        GLuint program = 0;
+        GLint model = -1;
+        GLint color = -1;
+        GLint useTexture = -1;
+        GLint texture = -1;
+    };
+
+    UniformLocations uniforms;
+}
 
 Block::Block() : x(0.0f), y(0.0f), z(0.0f), size(10.0f), texturePath("oak_planks.png")
 {
@@ -32,14 +47,11 @@ Block& Block::operator=(const Block& other)
             glDeleteBuffers(1, &vbo);
             glDeleteBuffers(1, &nbo);
             glDeleteBuffers(1, &tbo);
-            if (textureLoaded && texture != 0) {
-                glDeleteTextures(1, &texture);
-            }
             isInitialized = false;
-            textureLoaded = false;
-            vao = vbo = nbo = tbo = texture = 0;
+            vao = vbo = nbo = tbo = 0;
             count = 0;
         }
+        texture = 0;
         
         x = other.x;
         y = other.y;
@@ -57,9 +69,6 @@ Block::~Block()
         glDeleteBuffers(1, &vbo);
         glDeleteBuffers(1, &nbo);
         glDeleteBuffers(1, &tbo);
-        if (textureLoaded && texture != 0) {
-            glDeleteTextures(1, &texture);
-        }
     }
 }
 
@@ -81,20 +90,29 @@ void Block::setSize(float size)
 void Block::setTexture(const std::string& texturePath)
 {
     this->texturePath = texturePath;
-    if (textureLoaded) {
-        if (texture != 0) {
-            glDeleteTextures(1, &texture);
-            texture = 0;
-        }
-        textureLoaded = false;
-    }
+    texture = 0;
+}
+
+void Block::ReleaseSharedResources()
+{
+    for (const auto& entry : sharedTextures)
+        glDeleteTextures(1, &entry.second);
+    sharedTextures.clear();
+    uniforms = {};
 }
 
 void Block::loadTexture() const
 {
-    if (textureLoaded) return;
+    if (texture != 0) return;
+
+    const auto cached = sharedTextures.find(texturePath);
+    if (cached != sharedTextures.end()) {
+        texture = cached->second;
+        return;
+    }
 
     glGenTextures(1, &texture);
+    if (texture == 0) return;
     glBindTexture(GL_TEXTURE_2D, texture);
 
     // 텍스처 파라미터 설정
@@ -123,18 +141,17 @@ void Block::loadTexture() const
         glGenerateMipmap(GL_TEXTURE_2D);
         
         std::cout << "텍스처 로드 성공: " << texturePath << " (" << width << "x" << height << ", " << channels << " channels)" << std::endl;
-        textureLoaded = true;
     }
     else {
         std::cerr << "텍스처 로드 실패: " << texturePath << std::endl;
         // 기본 텍스처 생성
         unsigned char whitePixel[3] = {255, 255, 255};
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1, 1, 0, GL_RGB, GL_UNSIGNED_BYTE, whitePixel);
-        textureLoaded = true;
     }
     
     stbi_image_free(data);
     glBindTexture(GL_TEXTURE_2D, 0);
+    sharedTextures.emplace(texturePath, texture);
 }
 
 void Block::initialize() const
@@ -253,33 +270,39 @@ void Block::initialize() const
 
 void Block::render(GLuint shaderProgram, const glm::vec3& color) const
 {
-    if (!isInitialized) {
+    if (!isInitialized)
         initialize();
-    }
+    else if (texture == 0)
+        loadTexture();
 
-    if (textureLoaded && texture != 0) {
+    if (texture != 0) {
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, texture);
     }
 
     glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(x, y, z));
     
-    GLint modelLoc = glGetUniformLocation(shaderProgram, "model");
-    GLint vColorLoc = glGetUniformLocation(shaderProgram, "vColor");
-    GLint useTextureLoc = glGetUniformLocation(shaderProgram, "useTexture");
-    GLint textureLoc = glGetUniformLocation(shaderProgram, "texture1");
-    
-    if (modelLoc != -1) {
-        glUniformMatrix4fv(modelLoc, 1, GL_FALSE, &model[0][0]);
+    if (uniforms.program != shaderProgram) {
+        uniforms = {
+            shaderProgram,
+            glGetUniformLocation(shaderProgram, "model"),
+            glGetUniformLocation(shaderProgram, "vColor"),
+            glGetUniformLocation(shaderProgram, "useTexture"),
+            glGetUniformLocation(shaderProgram, "texture1")
+        };
     }
-    if (vColorLoc != -1) {
-        glUniform3f(vColorLoc, color.r, color.g, color.b);
+
+    if (uniforms.model != -1) {
+        glUniformMatrix4fv(uniforms.model, 1, GL_FALSE, &model[0][0]);
     }
-    if (useTextureLoc != -1) {
-        glUniform1i(useTextureLoc, textureLoaded ? 1 : 0);
+    if (uniforms.color != -1) {
+        glUniform3f(uniforms.color, color.r, color.g, color.b);
     }
-    if (textureLoc != -1) {
-        glUniform1i(textureLoc, 0);
+    if (uniforms.useTexture != -1) {
+        glUniform1i(uniforms.useTexture, texture != 0 ? 1 : 0);
+    }
+    if (uniforms.texture != -1) {
+        glUniform1i(uniforms.texture, 0);
     }
 
     glBindVertexArray(vao);

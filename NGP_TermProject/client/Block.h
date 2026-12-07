@@ -19,7 +19,6 @@ private:
     mutable bool isInitialized = false;
 
     std::string texturePath;
-    mutable bool textureLoaded = false;
 
 public:
     Block();
@@ -38,6 +37,7 @@ public:
     void setTexture(const std::string& texturePath);
     
     void loadTexture() const;
+    static void ReleaseSharedResources();
     
     void initialize() const;
     void render(GLuint shaderProgram, const glm::vec3& color = glm::vec3(0.5f, 0.5f, 0.5f)) const;

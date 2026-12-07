@@ -249,6 +249,7 @@ void OnExit()
 				ground->getBlock(x, z) = Block();
 	}
 	gameMap.getWall().clear();
+	Block::ReleaseSharedResources();
 
 	glDeleteVertexArrays(1, &faceVAO);
 	glDeleteBuffers(1, &faceVBO);
