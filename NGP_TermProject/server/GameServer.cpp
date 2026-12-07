@@ -228,6 +228,12 @@ void GameServer::HandleLogin(GameSession* session, const C2S_Login& packet)
         return;
     }
 
+    if (packet.name[MAX_NAME_LEN - 1] != '\0') {
+        result.result = LOGIN_INVALID_NAME;
+        SendPacket(session->sessionId, &result);
+        return;
+    }
+
     // 클라이언트가 보낸 이름은 널 문자로 끝나지 않을 수 있어 복사해서 끝을 막는다.
     char name[MAX_NAME_LEN];
     memcpy(name, packet.name, MAX_NAME_LEN);
