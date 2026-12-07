@@ -166,6 +166,7 @@ void NetworkClient::Disconnect()
     }
     sendBuffer.clear(); // [11.3] 이전 연결의 미전송 요청을 다음 연결에 남기지 않는다.
     recvBuffer.clear(); // [11.3] 이전 연결의 수신 바이트를 다음 연결에 남기지 않는다.
+    recvReadOffset = 0;
 }
 
 // [11.2] 연결을 끊고 Windows 소켓 사용을 마무리한다.
@@ -184,6 +185,12 @@ NET_RESULT NetworkClient::ReceiveData()
 {
     if (!IsConnected()) return NET_CLOSED;
     if (connecting) return NET_WOULD_BLOCK;
+
+    // [11.3] 앞에서 이미 읽은 바이트는 수신을 시작할 때 한 번에 지운다.
+    if (recvReadOffset != 0) {
+        recvBuffer.erase(recvBuffer.begin(), recvBuffer.begin() + recvReadOffset);
+        recvReadOffset = 0;
+    }
 
     unsigned char buffer[4096];
     bool receivedAny = false; //이번 호출에서 데이터를 받았는지 기록한다.
@@ -217,17 +224,18 @@ NET_RESULT NetworkClient::ReceiveData()
 NET_RESULT NetworkClient::ExtractPacket(unsigned char* out)
 {
     if (out == nullptr) return NET_ERROR;
-    if (recvBuffer.empty()) return NET_WOULD_BLOCK;
+    const std::size_t available = recvBuffer.size() - recvReadOffset;
+    if (available == 0) return NET_WOULD_BLOCK;
 
-    const unsigned char packetSize = recvBuffer[0];
+    const unsigned char packetSize = recvBuffer[recvReadOffset];
     // 패킷에는 size와 type이 꼭 있어야 하므로 길이가 2바이트보다 작으면 오류다.
     if (packetSize < sizeof(PacketHeader)) return NET_ERROR;
 
     // 전체 길이만큼 도착하지 않았다면 지우지 않고 다음 데이터를 기다린다.
-    if (recvBuffer.size() < packetSize) return NET_WOULD_BLOCK;
+    if (available < packetSize) return NET_WOULD_BLOCK;
 
-    // 맨 앞에서 패킷 길이만큼만 out으로 복사, 후 지움
-    std::copy_n(recvBuffer.begin(), packetSize, out);
-    recvBuffer.erase(recvBuffer.begin(), recvBuffer.begin() + packetSize);
+    // [11.4] 패킷만 복사하고, 다음 패킷을 읽을 위치로 옮긴다.
+    std::copy_n(recvBuffer.data() + recvReadOffset, packetSize, out);
+    recvReadOffset += packetSize;
     return NET_OK;
 }

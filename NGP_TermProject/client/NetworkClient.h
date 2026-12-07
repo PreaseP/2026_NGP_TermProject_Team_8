@@ -9,6 +9,7 @@
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <cstddef>
 #include <vector> // [11.3] 보낼 바이트를 저장할 송신 버퍼
 #include "../common/protocol.h"
 
@@ -43,4 +44,5 @@ private:
     bool initialized = false;    // WSAStartup 성공 여부. 성공한 횟수에 맞춰 WSACleanup한다.
     std::vector<unsigned char> sendBuffer; // [11.3] 아직 보내지 않은 바이트
     std::vector<unsigned char> recvBuffer; // [11.3] 패킷 추출 전까지 보관할 수신 바이트
+    std::size_t recvReadOffset = 0; // [11.4] 다음에 읽을 패킷의 시작 위치
 };
