@@ -1,21 +1,18 @@
 ﻿#pragma once
 
 // =====================================================================
-//  Minecraft Snowball Fight - 네트워크 프로토콜
-//  - TCP, 리틀 엔디언(Windows x86/x64), #pragma pack(1)
 //  - 모든 패킷은 [size(1B)][type(1B)][본문] 구조, size는 헤더 포함 전체 길이
-//  - 화면은 정면 고정: 캐릭터는 항상 상대 진영을 보고, 눈덩이는 정면으로 던짐
 // =====================================================================
 
 constexpr unsigned short SERVER_PORT = 9000;
 
-constexpr int MAX_ROOMS = 3;     // 서버 시작 시 만들어 두는 방 수
-constexpr int MAX_ROOM_PLAYERS = 2;     // 방 하나의 정원 (1:1)
-constexpr int MAX_NAME_LEN = 16;    // 닉네임 (널 문자 포함, 영문·숫자)
+constexpr int MAX_ROOMS = 3;
+constexpr int MAX_ROOM_PLAYERS = 2;
+constexpr int MAX_NAME_LEN = 16;
 constexpr int MAX_HP = 100;
-constexpr int MAX_ITEMS = 1;     // 한 번에 보유할 수 있는 아이템 수
-constexpr int ITEM_INTERVAL_MS = 20000; // 랜덤 아이템 지급 주기
-constexpr int BUF_SIZE = 256;   // 패킷 최대 크기 (size가 1바이트)
+constexpr int MAX_ITEMS = 1;
+constexpr int ITEM_INTERVAL_MS = 20000;
+constexpr int BUF_SIZE = 256;
 
 // 오브젝트 ID 규칙
 //  0 ~ 1       : 캐릭터 (방 안의 자리 번호와 같음, S2C_GameStartResult로 생성)
@@ -25,18 +22,18 @@ constexpr int OBJ_ID_SNOWBALL_START = 100;
 constexpr int OBJ_ID_SNOW_WALL_START = 1000;
 
 enum PACKET_TYPE : unsigned char {
-	C2S_LOGIN,				// 닉네임을 보내 로그인 요청
-	C2S_JOIN_ROOM,			// 방 번호를 보내 입장 요청
-	C2S_LEAVE_ROOM,			// 방에서 나가 로비로 복귀 요청
-	C2S_SELECT_CHARACTER,	// 대기실에서 캐릭터 선택
-	C2S_GAME_START,			// 대기실에서 GameStart를 누르면 (조건이 맞으면) 바로 게임 시작
+	C2S_LOGIN,				// 로그인 요청
+	C2S_JOIN_ROOM,			// 입장 요청
+	C2S_LEAVE_ROOM,			// 로비로 복귀 요청
+	C2S_SELECT_CHARACTER,	// 캐릭터 선택
+	C2S_GAME_START,			// 게임 시작
 	C2S_MOVE,				// 눌린 이동 키
-	C2S_CHARGE_START,		// 던지기 키 누름 (차징 시작) - 차징 시간은 서버가 계산
+	C2S_CHARGE_START,		// 던지기 키 누름 (차징 시작)
 	C2S_THROW,				// 던지기 키 뗌
 	C2S_USE_ITEM,			// 아이템 사용
 
 	S2C_LOGIN_RESULT,		// 로그인 결과
-	S2C_ROOM_LIST,			// 로비에 보여줄 방 목록
+	S2C_ROOM_LIST,			// 방 목록
 	S2C_JOIN_ROOM_RESULT,	// 방 입장 결과
 	S2C_ROOM_INFO,			// 대기실 정보 (닉네임, 캐릭터)
 	S2C_GAME_START_RESULT,	// 게임 시작 결과 (성공 시 캐릭터 정보)
@@ -46,18 +43,18 @@ enum PACKET_TYPE : unsigned char {
 	S2C_STATUS_CHANGE,		// 오브젝트 상태 변화
 	S2C_HIT,				// 눈덩이 적중
 	S2C_ITEM_GET,			// 아이템 지급
-	S2C_ITEM_USED,			// 아이템 사용 알림
+	S2C_ITEM_USED,			// 아이템 사용
 	S2C_GAME_OVER			// 게임 종료
 };
 
 enum CHARACTER_TYPE : unsigned char {
-	CHAR_STEVE = 0,			// 던지기 강함, 이동 느림
-	CHAR_ALEX = 1,			// 이동 빠름, 던지기 약함
-	CHAR_NONE = 0xFF		// 아직 선택 안 함
+	CHAR_STEVE = 0,
+	CHAR_ALEX = 1,
+	CHAR_NONE = 0xFF
 };
 
 enum OBJECT_TYPE : unsigned char {
-	OBJ_CHARACTER,			// S2C_AddObject로는 보내지 않음 (ID 0~1, GameStartResult로 생성)
+	OBJ_CHARACTER,
 	OBJ_SNOWBALL,
 	OBJ_SNOW_WALL
 };
@@ -74,10 +71,10 @@ enum ROOM_STATE : unsigned char {
 };
 
 enum STATUS_TYPE : unsigned char {
-	STATUS_ARM_STATE,		// 값: ARM_STATE
-	STATUS_WALL_HEIGHT,		// 값: 눈 벽 높이 (0.5 단위)
-	STATUS_SHIELD,			// 값: 1 켜짐 / 0 꺼짐
-	STATUS_POWER_UP			// 값: 1 켜짐 / 0 꺼짐
+	STATUS_ARM_STATE,		// ARM_STATE
+	STATUS_WALL_HEIGHT,		// 눈 벽 높이 (0.5 단위)
+	STATUS_SHIELD,			// 1 켜짐 / 0 꺼짐
+	STATUS_POWER_UP			// 1 켜짐 / 0 꺼짐
 };
 
 enum ARM_STATE : unsigned char {
@@ -96,12 +93,12 @@ enum LOGIN_RESULT : unsigned char {
 enum JOIN_RESULT : unsigned char {
 	JOIN_OK,
 	JOIN_ROOM_FULL,
-	JOIN_ROOM_PLAYING,		// 게임 중이라 입장 불가
+	JOIN_ROOM_PLAYING,
 	JOIN_INVALID_ROOM
 };
 
 enum END_REASON : unsigned char {
-	END_HP_ZERO,			// 상대 체력 0
+	END_HP_ZERO,
 	END_OPPONENT_LEFT		// 상대 접속 끊김, 이탈
 };
 
@@ -145,7 +142,7 @@ struct C2S_Login {
 struct C2S_JoinRoom {
 	unsigned char			size;
 	PACKET_TYPE				type;
-	unsigned char			room_id;		// 요청일 뿐, 서버가 검사 후 Join_Room_Result로 응답
+	unsigned char			room_id;
 };
 
 struct C2S_LeaveRoom {
@@ -220,9 +217,9 @@ struct S2C_RoomInfo {
 struct S2C_GameStartResult {
 	unsigned char			size;
 	PACKET_TYPE				type;
-	bool					success;		// false면 누른 사람에게만 전송, 아래 필드는 의미 없음
+	bool					success;
 	CHARACTER_TYPE			character[MAX_ROOM_PLAYERS];	// 인덱스 = 자리 번호 = 캐릭터 오브젝트 ID
-	float					x[MAX_ROOM_PLAYERS];			// 시작 위치
+	float					x[MAX_ROOM_PLAYERS];			// 시작 위치(x, y, z)
 	float					y[MAX_ROOM_PLAYERS];
 	float					z[MAX_ROOM_PLAYERS];
 };
@@ -231,7 +228,7 @@ struct S2C_AddObject {
 	unsigned char			size;
 	PACKET_TYPE				type;
 	int						object_id;
-	OBJECT_TYPE				obj_type;		// OBJ_SNOWBALL 또는 OBJ_SNOW_WALL
+	OBJECT_TYPE				obj_type;		// OBJ_SNOWBALL, OBJ_SNOW_WALL
 	unsigned char			owner_slot;		// 눈덩이: 던진 사람, 눈 벽: 0xFF
 	float					x, y, z;
 	float					height;			// 눈 벽일 때만
@@ -241,7 +238,7 @@ struct S2C_AddObject {
 struct S2C_MoveObject {
 	unsigned char			size;
 	PACKET_TYPE				type;
-	int						object_id;		// 캐릭터(0~1) 또는 눈덩이
+	int						object_id;		// 캐릭터 또는 눈덩이
 	float					x, y, z;
 };
 
@@ -254,9 +251,9 @@ struct S2C_RemoveObject {
 struct S2C_StatusChange {
 	unsigned char			size;
 	PACKET_TYPE				type;
-	int						object_id;		// 캐릭터(0~1) 또는 눈 벽
+	int						object_id;		// 캐릭터 또는 눈 벽
 	STATUS_TYPE				status;
-	float					value;			// STATUS_TYPE 주석 참고
+	float					value;
 };
 
 struct S2C_Hit {
