@@ -279,7 +279,7 @@ void NetworkServer::DisconnectClient(NetSession* session)
 			std::fprintf(stderr, "Deferred disconnect for session %d.\n", event.sessionId);
 	}
 
-	// 연결 종료 이벤트를 큐에 넣을 때까지 세션 ID와 슬롯을 유지한다.
+	// 종료 이벤트를 큐에 등록할 때까지 세션을 남겨 다음 루프에서 재시도한다.
 	if (eventQueued)
 		*session = NetSession{};
 }

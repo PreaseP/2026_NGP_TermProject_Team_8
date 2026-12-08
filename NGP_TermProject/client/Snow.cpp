@@ -13,7 +13,6 @@ Snow::~Snow()
     cleanup();
 }
 
-// OnExit와 소멸자에서 함께 호출하므로 ID를 초기화해 중복 해제를 막는다.
 void Snow::cleanup()
 {
     if (vao != 0) {
@@ -78,7 +77,6 @@ void Snow::loadTexture() const
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
-// 그릴 눈 벽의 위치나 높이가 바뀔 때만 모양을 다시 만든다.
 void Snow::setWallVisuals(std::vector<SnowWallVisual> walls)
 {
     if (wallVisuals == walls) return;

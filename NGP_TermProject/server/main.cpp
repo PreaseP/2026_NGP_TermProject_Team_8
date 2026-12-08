@@ -6,7 +6,6 @@
 
 int main()
 {
-	// 세션과 큐를 포함하는 서버 앱은 힙에 둔다.
 	auto app = std::make_unique<ServerApp>();
 	if (!app->Init(SERVER_PORT)) {
 		std::fprintf(stderr, "Server initialization failed (TCP port %u).\n",

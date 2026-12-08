@@ -56,7 +56,6 @@ void GameServer::ProcessRecvEvents()
 {
     RecvEvent event;
 
-    // 한 번에 큐 용량만큼만 처리해서 방 갱신이 밀리지 않게 한다.
     for (int i = 0; i < RECV_QUEUE_CAPACITY; ++i) {
         if (!server.recvQueue->TryDequeue(&event))
             break;
@@ -220,7 +219,6 @@ void GameServer::HandleLogin(GameSession* session, const C2S_Login& packet)
     result.type = S2C_LOGIN_RESULT;
     result.session_id = session->sessionId;
 
-    // 정원이 차면 실패 응답 후 연결을 끊는다.
     if (loggedInCount >= MAX_LOGIN_USERS) {
         result.result = LOGIN_SERVER_FULL;
         SendPacket(session->sessionId, &result, true);
@@ -247,7 +245,6 @@ void GameServer::HandleLogin(GameSession* session, const C2S_Login& packet)
         ++length;
     }
 
-    // 이름이 잘못되면 연결은 유지해서 다시 입력할 수 있게 한다.
     if (length == 0 || !validName) {
         result.result = LOGIN_INVALID_NAME;
         SendPacket(session->sessionId, &result);
@@ -360,7 +357,6 @@ void GameServer::SendPacket(int sessionId, const void* packet, bool closeAfterSe
         return;
     }
 
-    // 큐가 가득 차면 자리가 빌 때까지 재시도한다.
     while (!server.sendQueue->Enqueue(request, closeAfterSend)) {
         if (WaitForSingleObject(server.stopEvent, 1) != WAIT_TIMEOUT)
             return;

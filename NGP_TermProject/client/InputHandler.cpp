@@ -53,10 +53,9 @@ void InputHandler::OnKeyDown(unsigned char key)
         serverAddressSelected = true;
         return;
     }
-    if (key == '\r') { // Enter 키
+    if (key == '\r') {
         if (!game->SetServerAddress(serverAddress)) return;
         if (!game->RequestLogin(nameBuffer)) return;
-        // 요청 등록 성공은 로그인 성공이 아니다. 상태 변경은 서버 응답에서 한다.
         return;
     }
 
@@ -80,7 +79,7 @@ void InputHandler::OnKeyDown(unsigned char key)
         return;
     }
 
-    if (key == '\b') { // Backspace 키
+    if (key == '\b') {
         if (nameLength > 0) {
             --nameLength;
             nameBuffer[nameLength] = '\0';
@@ -165,7 +164,6 @@ void InputHandler::SetServerAddress(const char* address)
     serverAddressSelected = false;
 }
 
-// 이전 입력이 다음까지 남지 않게 한다. 닉네임과 요청 대상은 유지한다.
 void InputHandler::Reset()
 {
     moveKeys = 0;

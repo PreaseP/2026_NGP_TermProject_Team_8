@@ -318,7 +318,7 @@ void TitleScreen::panel(GLuint shader, float x, float y, float w, float h,
 }
 
 void TitleScreen::loadFontTexture() {
-    const int width = 384, height = 192; // 24 x 32 크기의 글자 칸, 16열 x 6행
+    const int width = 384, height = 192;
     HDC dc = CreateCompatibleDC(nullptr);
     if (!dc) return;
     BITMAPINFO info{};
@@ -346,7 +346,6 @@ void TitleScreen::loadFontTexture() {
         TextOutA(dc, (i % 16) * 24, (i / 16) * 32, &letter, 1);
     }
     GdiFlush();
-    // 배경은 투명하게, 글자는 흰색으로 저장해 셰이더에서 원하는 색을 입힌다.
     auto* bytes = static_cast<unsigned char*>(pixels);
     for (int i = 0; i < width * height; ++i) {
         unsigned char alpha = bytes[i * 4];
@@ -422,7 +421,6 @@ float TitleScreen::startScale() const {
     const int now = glutGet(GLUT_ELAPSED_TIME);
     int animationTime = now - startPausedTime;
     if (startErrorTime >= 0) {
-        // 오류 효과 중에는 크기를 고정하고, 끝나면 이어서 움직인다.
         const int elapsed = now - startErrorTime;
         animationTime -= std::min(elapsed, START_ERROR_MS);
     }
@@ -448,13 +446,11 @@ bool TitleScreen::hitsStart(int x, int y, int width, int height) const {
     return std::abs(px - (600.0f + startOffsetX())) <= halfWidth && std::abs(py - 535.0f) <= halfHeight;
 }
 
-// 창 밖으로 나가면 (-1, -1)을 받아 올림 효과를 끈다.
 void TitleScreen::SetMousePosition(int x, int y) {
     roomPointerX = x;
     roomPointerY = y;
 }
 
-// 창 크기가 달라도 화면과 같은 1200 x 675 좌표로 검사한다.
 bool TitleScreen::IsMouseOverBackButton(int x, int y, int width, int height) const {
     if (x < 0 || y < 0 || width <= 0 || height <= 0) return false;
     const float px = x * 1200.0f / width;
@@ -582,7 +578,6 @@ void TitleScreen::renderLoginUI(GLuint shader, const char* name, const std::stri
     panel(shader, 270, 604, 660, 32, 0.035f, 0.075f, 0.11f, 0.88f);
     const std::string status = error.empty() ? "Click GAME START or press Enter" : error;
     centeredText(shader, status, 625, 1, error.empty() ? 1.0f : 0.65f, error.empty() ? 1.0f : 0.6f);
-    // 다음 배경·게임 출력에는 기존 셰이더 동작을 사용한다.
     glUniform1i(glGetUniformLocation(shader, "uiMode"), 0);
     glBindVertexArray(0); glBindTexture(GL_TEXTURE_2D, 0);
     if (depthEnabled) glEnable(GL_DEPTH_TEST);
@@ -629,7 +624,6 @@ void TitleScreen::renderLobby(GLuint shader, const RoomSummary* rooms, int roomC
     else {
         centeredText(shader, "LOBBY", 145, 1, 1, 1, 28.8f);
     }
-    // 세 방 버튼의 중심 위치를 유지하며 원래 크기의 약 73.1%로 그린다.
     if (rooms == nullptr || roomCount <= 0) {
         centeredText(shader, "No rooms available", 360, 1, 1, 1, 22.0f);
     }
@@ -733,7 +727,6 @@ void TitleScreen::renderRoomEntry(GLuint shader, int roomId, int slot,
             centeredText(shader, "ROOM " + std::to_string(roomId + 1), 114, 0.75f, 0.88f, 1, 20.0f);
         }
     }
-    // 내 자리 번호와 관계없이 나는 왼쪽, 상대는 오른쪽에 표시한다.
     for (int cardIndex = 0; cardIndex < MAX_ROOM_PLAYERS; ++cardIndex) {
         const bool myCard = cardIndex == 0;
         const int playerSlot = myCard ? slot : 1 - slot;
@@ -764,8 +757,6 @@ void TitleScreen::renderRoomEntry(GLuint shader, int roomId, int slot,
             (player.character == CHAR_STEVE || player.character == CHAR_ALEX);
         GLuint characterTexture = roomCharacterUnknownTextureId;
         const char* characterText = "Selecting...";
-        // 내 카드만 로컬 미리보기를 우선하고 상대는 서버 값을 사용한다.
-        // 나는 미선택이어도 Steve부터 보고, 상대의 미선택은 물음표로 둔다.
         const int displayCharacter = myCard ? GetPreviewCharacter(player.character) : player.character;
         switch (displayCharacter) {
         case CHAR_STEVE:
@@ -778,7 +769,6 @@ void TitleScreen::renderRoomEntry(GLuint shader, int roomId, int slot,
             break;
         }
         centeredText(shader, player.name, 240, 1, 1, 1, 22.0f, centerX);
-        // 원본 비율을 유지하고 카드의 캐릭터 영역 가운데에 그린다.
         const bool characterSelected = displayCharacter == CHAR_STEVE || displayCharacter == CHAR_ALEX;
         const float characterHeight = characterSelected ? 185.0f : 150.0f;
         const float characterWidth = characterHeight * (characterSelected

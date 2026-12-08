@@ -45,14 +45,12 @@ bool NetworkClient::ConnectToServer(const char* ip, unsigned short port)
         return false;
     }
 
-    // 연결 이후에는 받을 데이터가 없어도 기다리지 않는다. 단일 GLUT 스레드를 위한 설정이다.
     u_long nonBlocking = 1;
     if (ioctlsocket(sock, FIONBIO, &nonBlocking) == SOCKET_ERROR) {
         std::cerr << "FIONBIO failed: " << WSAGetLastError() << std::endl;
         Disconnect();
         return false;
     }
-    // 작은 게임 요청을 모아 두느라 지연하지 않도록 Nagle 알고리즘을 끈다.
     const BOOL noDelay = TRUE;
     if (setsockopt(sock, IPPROTO_TCP, TCP_NODELAY,
             reinterpret_cast<const char*>(&noDelay), sizeof(noDelay)) == SOCKET_ERROR) {
@@ -73,7 +71,6 @@ bool NetworkClient::ConnectToServer(const char* ip, unsigned short port)
     return true;
 }
 
-// 상대가 연결을 끊었는지는 recv 결과를 확인해야 알 수 있다.
 bool NetworkClient::IsConnected() const
 {
     return sock != INVALID_SOCKET;
@@ -104,7 +101,6 @@ NET_RESULT NetworkClient::FlushSendBuffer()
 
         if (sent == SOCKET_ERROR) {
             const int error = WSAGetLastError();
-            // 지금 보낼 수 없으면 남은 데이터를 그대로 두고 다음 호출에서 다시 시도한다.
             if (error == WSAEWOULDBLOCK) return NET_WOULD_BLOCK;
 
             std::cerr << "send failed: " << error << std::endl;
@@ -112,7 +108,6 @@ NET_RESULT NetworkClient::FlushSendBuffer()
         }
         if (sent == 0) return NET_CLOSED;
 
-        // 일부만 처리됐다면 그 부분만 지운다. 나머지는 반복해서 전송을 시도한다.
         sendBuffer.erase(sendBuffer.begin(), sendBuffer.begin() + sent);
     }
 
@@ -146,7 +141,6 @@ NET_RESULT NetworkClient::PollConnect()
     return NET_WOULD_BLOCK;
 }
 
-// 서버 연결을 끊고 Winsock은 유지해 다시 연결할 수 있게 한다.
 void NetworkClient::Disconnect()
 {
     connecting = false;
@@ -173,7 +167,6 @@ NET_RESULT NetworkClient::ReceiveData()
     if (!IsConnected()) return NET_CLOSED;
     if (connecting) return NET_WOULD_BLOCK;
 
-    // 앞에서 이미 읽은 바이트는 수신을 시작할 때 한 번에 지운다.
     if (recvReadOffset != 0) {
         recvBuffer.erase(recvBuffer.begin(), recvBuffer.begin() + recvReadOffset);
         recvReadOffset = 0;
@@ -197,7 +190,7 @@ NET_RESULT NetworkClient::ReceiveData()
             std::cerr << "recv failed: " << error << std::endl;
             return NET_ERROR;
         }
-        if (received == 0) return NET_CLOSED; //서버의 정상적인 연결 종료
+        if (received == 0) return NET_CLOSED;
 
         recvBuffer.insert(recvBuffer.end(), buffer, buffer + received);
         receivedAny = true;
@@ -211,10 +204,8 @@ NET_RESULT NetworkClient::ExtractPacket(unsigned char* out)
     if (available == 0) return NET_WOULD_BLOCK;
 
     const unsigned char packetSize = recvBuffer[recvReadOffset];
-    // 패킷에는 size와 type이 꼭 있어야 하므로 길이가 2바이트보다 작으면 오류다.
     if (packetSize < sizeof(PacketHeader)) return NET_ERROR;
 
-    // 전체 길이만큼 도착하지 않았다면 지우지 않고 다음 데이터를 기다린다.
     if (available < packetSize) return NET_WOULD_BLOCK;
 
     std::copy_n(recvBuffer.data() + recvReadOffset, packetSize, out);

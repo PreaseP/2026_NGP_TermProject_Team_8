@@ -6,7 +6,6 @@
 #include <cstring>
 #include <Windows.h>
 
-// 서버의 발 높이를 모델과 카메라의 기준 높이로 맞춘다.
 constexpr float CHARACTER_RENDER_OFFSET_Y = 1.0f;
 
 static bool IsValidItemType(ITEM_TYPE item)
@@ -26,7 +25,6 @@ bool GameClient::Init(const char* ip)
         return false;
     }
 
-    // 문자열 내용을 복사한다. 호출자가 전달한 원래 문자열이 사라져도 주소가 남는다.
     serverIp = ip;
     if (!network.InitNetwork()) {
         errorMessage = "Network initialization failed.";
@@ -135,7 +133,6 @@ void GameClient::Tick()
     UpdateVisuals(dt);
 }
 
-// 로그인 성공 여부는 이후 서버 응답으로 확인한다.
 bool GameClient::RequestLogin(const char* name)
 {
     nameErrorEffect = false;
@@ -149,7 +146,6 @@ bool GameClient::RequestLogin(const char* name)
         return false;
     }
 
-    // 마지막 한 칸은 문자열 끝을 나타내는 널 문자 자리다.
     std::size_t nameLength = 0;
     while (nameLength < MAX_NAME_LEN && name[nameLength] != '\0') {
         const char ch = name[nameLength];
@@ -170,7 +166,7 @@ bool GameClient::RequestLogin(const char* name)
 
     if (!network.IsConnected() && !TryConnect()) return false;
 
-    C2S_Login packet{}; // 모두 0으로 시작하므로 닉네임 뒤에 널 문자가 남는다.
+    C2S_Login packet{};
     packet.size = static_cast<unsigned char>(sizeof(packet));
     packet.type = C2S_LOGIN;
     std::memcpy(packet.name, name, nameLength);
@@ -194,7 +190,6 @@ void GameClient::MoveRoomSelection(int direction)
     }
 }
 
-// 호출자는 요청 종류(type)와 내용을 채운다. 실제 송신은 PollNetwork에서 한다.
 bool GameClient::QueueRequest(const void* packet, int packetSize)
 {
     if (currentState == CLIENT_LOGIN) {
@@ -294,7 +289,7 @@ bool GameClient::QueueRequest(const void* packet, int packetSize)
         HandleDisconnect();
         return false;
     }
-    // 퇴장 응답 패킷이 없으므로 등록 성공 후 로비로 돌아간다.
+
     if (request[1] == C2S_LEAVE_ROOM) {
         ClearWorld();
         myRoomId = -1;
@@ -327,10 +322,10 @@ void GameClient::PollNetwork()
         HandleDisconnect();
         return;
     }
-    // 송신이 잠시 막혀도 수신은 시도한다. 못 보낸 데이터는 다음 호출에서 다시 보낸다.
+
     const NET_RESULT recvResult = network.ReceiveData();
 
-    // 서버가 연결을 끊었어도 그 전에 받은 완성된 패킷은 먼저 처리한다.
+    // 정원 초과 응답을 놓치지 않도록 종료 처리 전에 남은 패킷을 처리한다.
     unsigned char packet[BUF_SIZE];
     while (true) {
         const NET_RESULT packetResult = network.ExtractPacket(packet);
@@ -341,7 +336,6 @@ void GameClient::PollNetwork()
         }
 
         ProcessPacket(packet);
-        // 패킷 검사에서 연결을 끊었다면 그 오류 메시지를 유지하고 끝낸다.
         if (!network.IsConnected()) return;
     }
 
@@ -413,7 +407,7 @@ void GameClient::HandleGameStartResult(const S2C_GameStartResult& result)
     }
     ClearWorld();
     gameStartResult = result;
-    itemGrantCycleStartMs = GetTickCount64(); // 서버 시각을 받기 전까지 쓸 표시 기준
+    itemGrantCycleStartMs = GetTickCount64();
     for (int slot = 0; slot < MAX_ROOM_PLAYERS; ++slot) {
         ClientObject player{};
         player.objectId = slot;
@@ -431,7 +425,6 @@ void GameClient::HandleGameStartResult(const S2C_GameStartResult& result)
     errorMessage.clear();
     currentState = CLIENT_PLAYING;
 }
-
 
 void GameClient::ApplyWorldPacket(const unsigned char* packet)
 {
@@ -453,7 +446,7 @@ void GameClient::ApplyWorldPacket(const unsigned char* packet)
             wall.targetHeight = added.height;
             wall.startHeight = 0.0f;
             wall.lerpT = 0.0f;
-            wall.wallBaseY = added.y - added.height * 0.5f; // 중심에서 높이의 절반을 빼면 밑면이다.
+            wall.wallBaseY = added.y - added.height * 0.5f;
             wall.renderPos = glm::vec3(added.x, wall.wallBaseY, added.z);
             wall.prevPos = wall.renderPos;
             wall.targetPos = wall.renderPos;
@@ -476,7 +469,6 @@ void GameClient::ApplyWorldPacket(const unsigned char* packet)
         snowball.type = OBJ_SNOWBALL;
         snowball.ownerSlot = added.owner_slot;
         snowball.powered = added.powered;
-        // 처음에는 세 위치를 생성 위치로 맞춰 바로 놓는다.
         snowball.renderPos = glm::vec3(added.x, added.y, added.z);
         snowball.prevPos = snowball.renderPos;
         snowball.targetPos = snowball.renderPos;
@@ -521,7 +513,6 @@ void GameClient::ApplyWorldPacket(const unsigned char* packet)
             HandleDisconnect();
             return;
         }
-        // 실제 지급 알림을 받으면 다음 20초 주기를 여기서 다시 맞춘다.
         itemGrantCycleStartMs = GetTickCount64();
         if (!inventory.hasItem) {
             inventory = { received.item, true };
@@ -557,7 +548,6 @@ void GameClient::ApplyWorldPacket(const unsigned char* packet)
             ClientObject& wall = found->second;
             if (wall.targetHeight == state.value) return;
 
-            // 지금 보이는 높이에서 새 목표 높이까지 이어서 바꾼다.
             wall.startHeight = wall.height;
             wall.targetHeight = state.value;
             wall.lerpT = 0.0f;
@@ -632,14 +622,12 @@ void GameClient::UpdateVisuals(float dt)
 
         if (object.type == OBJ_SNOW_WALL) {
             object.lerpT = glm::min(object.lerpT + dt / wallHeightDuration, 1.0f);
-            // 처음에 빠르게 자라고 목표 높이에 가까워지면 천천히 자란다.
             const float progress = 1.0f - std::pow(1.0f - object.lerpT, 4.0f);
             object.height = glm::mix(object.startHeight, object.targetHeight, progress);
             object.renderPos.y = object.wallBaseY + object.height * 0.5f;
             continue;
         }
 
-        // 카메라가 따라가는 내 위치에는 보간 시간을 한 프레임 정도 늘린다.
         const float duration = object.type == OBJ_CHARACTER && object.objectId == mySlot
             ? localMoveDuration : moveDuration;
         object.lerpT = glm::min(object.lerpT + dt / duration, 1.0f);
@@ -796,7 +784,6 @@ void GameClient::ProcessPacket(const unsigned char* packet)
         }
     }
 
-    // 정상 종료와 상대 이탈 모두 결과 화면에서 방 복귀를 기다린다.
     const bool returningAfterMatch = currentState == CLIENT_RESULT;
     if (packet[1] == S2C_ROOM_INFO && (currentState == CLIENT_ROOM || returningAfterMatch)) {
         S2C_RoomInfo roomInfo{};
@@ -824,11 +811,11 @@ void GameClient::ProcessPacket(const unsigned char* packet)
                 return;
             }
 
-            // 이름 규칙은 다시 검사하지 않고 문자열 끝만 보장한다.
             player.name[MAX_NAME_LEN - 1] = '\0';
         }
 
         if (returningAfterMatch) {
+            // 이탈 직후 방 정보로 결과 화면을 건너뛰지 않도록 한다.
             if (mySlot < 0 || mySlot >= MAX_ROOM_PLAYERS ||
                 !roomInfo.players[mySlot].connected ||
                 roomInfo.players[mySlot].character != CHAR_NONE) {
@@ -841,7 +828,6 @@ void GameClient::ProcessPacket(const unsigned char* packet)
             currentState = CLIENT_ROOM;
         }
 
-        // 두 자리 모두 검사가 끝나면 저장된 정보를 한 번에 바꾼다.
         std::memcpy(roomPlayers, roomInfo.players, sizeof(roomPlayers));
     }
 
@@ -855,7 +841,7 @@ void GameClient::ProcessPacket(const unsigned char* packet)
 
         RoomSummary newRooms[MAX_ROOMS]{};
         const RoomSummary* selectedRoom = GetRoom(selectedRoomIndex);
-        int newSelectedIndex = 0; // 선택한 방이 사라지면 첫 번째 방으로 돌아간다.
+        int newSelectedIndex = 0;
         bool seenRooms[MAX_ROOMS]{};
         for (int i = 0; i < roomList.room_count; ++i) {
             const RoomSummary& room = roomList.rooms[i];
@@ -868,11 +854,10 @@ void GameClient::ProcessPacket(const unsigned char* packet)
             seenRooms[room.room_id] = true;
             newRooms[i] = room;
             if (selectedRoom != nullptr && selectedRoom->room_id == room.room_id) {
-                newSelectedIndex = i; // 목록 순서가 바뀌어도 같은 방을 선택한다.
+                newSelectedIndex = i;
             }
         }
 
-        // 모든 검사가 끝나면 이전 목록을 한 번에 바꾼다.
         std::memcpy(rooms, newRooms, sizeof(rooms));
         roomCount = roomList.room_count;
         selectedRoomIndex = newSelectedIndex;

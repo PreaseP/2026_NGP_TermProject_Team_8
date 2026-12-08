@@ -75,7 +75,7 @@ int ServerApp::Run()
 
 	std::puts("Server started. Press Ctrl+C to stop.");
 	network.RunLoop();
-	// RunLoop가 이 스레드에 남긴 Winsock 오류 코드로 종료 결과를 판단한다.
+
 	return WSAGetLastError() == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
@@ -105,7 +105,6 @@ void ServerApp::Shutdown()
 		return;
 	}
 
-	// 게임 스레드가 큐 사용을 끝낸 뒤 서버 자원을 닫는다.
 	network.Stop();
 	SetEvent(stopEvent);
 	if (gameThreadHandle != nullptr) {
