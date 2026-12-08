@@ -7,10 +7,10 @@ namespace Steve {
 		Part gBody, gHead, gArmL, gArmR, gLegL, gLegR;
 		GLuint textureID;
 		glm::vec3 pos = { 4.5f, 1.5f, 2.0f };
-		GLint armState = 0; // 0: IDLE, 1: RUN, 2: CHARGE, 3: LOWERING
+		GLint armState = 0; // 0: 대기, 1: 달리기, 2: 차징, 3: 팔 내리기
 		GLfloat armAngle = 0.0f;
 		GLfloat armDir = 1.0f; 
-		GLint legState = 0; // 0: IDLE, 1: RUN
+		GLint legState = 0; // 0: 대기, 1: 달리기
 		GLfloat legAngle = 0.0f; 
 		GLfloat legDir = 1.0f; 
 
@@ -63,27 +63,27 @@ namespace Steve {
 		}
 
 		void enterCharge() {
-			armState = 2; // CHARGE
+			armState = 2; // 차징
 			armAngle = 0.0f;
 		}
 
 		void enterThrow() {
-			armState = 3; // LOWERING
+			armState = 3; // 팔 내리기
 		}
 
 		void updateAnimation(float dt) {
 			const float frameScale = dt / 0.016f;
 			switch (armState) {
-			case 0: // IDLE
+			case 0: // 대기
 				break;
-			case 1: // RUN
+			case 1: // 달리기
 				armAngle += armDir * 0.05f * frameScale;
 				if (armAngle > glm::radians(60.0f) || armAngle < glm::radians(-60.0f))
 					armDir = -armDir;
 				break;
-			case 2: // CHARGE
+			case 2: // 차징
 				break;
-			case 3: // LOWERING
+			case 3: // 팔 내리기
 			{
 				const float lowerSpeed = 0.25f;
 				armAngle += lowerSpeed * frameScale;
@@ -95,9 +95,9 @@ namespace Steve {
 			}
 
 			switch (legState) {
-			case 0: // IDLE
+			case 0: // 대기
 				break;
-			case 1: // RUN
+			case 1: // 달리기
 				legAngle += legDir * 0.05f * frameScale;
 				if (legAngle > glm::radians(60.0f) || legAngle < glm::radians(-60.0f))
 					legDir = -legDir;

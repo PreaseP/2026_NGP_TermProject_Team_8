@@ -74,10 +74,10 @@ enum ROOM_STATE : unsigned char {
 };
 
 enum STATUS_TYPE : unsigned char {
-	STATUS_ARM_STATE,		// value: ARM_STATE
-	STATUS_WALL_HEIGHT,		// value: 눈 벽 높이 (0.5 단위)
-	STATUS_SHIELD,			// value: 1 켜짐 / 0 꺼짐
-	STATUS_POWER_UP			// value: 1 켜짐 / 0 꺼짐
+	STATUS_ARM_STATE,		// 값: ARM_STATE
+	STATUS_WALL_HEIGHT,		// 값: 눈 벽 높이 (0.5 단위)
+	STATUS_SHIELD,			// 값: 1 켜짐 / 0 꺼짐
+	STATUS_POWER_UP			// 값: 1 켜짐 / 0 꺼짐
 };
 
 enum ARM_STATE : unsigned char {

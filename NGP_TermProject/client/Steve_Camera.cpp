@@ -23,7 +23,6 @@ Steve_Camera::Steve_Camera(glm::vec3 position, glm::vec3 up, float yaw, float pi
 
 void Steve_Camera::updateFromCharacterPosition(const glm::vec3& characterPosition)
 {
-    // 캐릭터의 머리 부분에 카메라 위치 설정
     position = characterPosition + glm::vec3(0.0f, 0.8f, 0.0f);
 }
 

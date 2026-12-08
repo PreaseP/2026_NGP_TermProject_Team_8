@@ -419,7 +419,7 @@ void Room::UpdateSnowballs(ULONGLONG now, float dt)
 
         const glm::vec3 startPos = snowball.pos;
         const glm::vec3 movement = snowball.vel * dt;
-        // [12.07] 이동 경로를 눈덩이 지름 이하로 나눠 충돌을 검사한다.
+        // 이동 경로를 눈덩이 지름 이하로 나눠 충돌을 검사한다.
         const int segments = (std::max)(1, static_cast<int>(std::ceil(
             glm::length(movement) / (2.0f * SNOWBALL_RADIUS))));
         bool hasPendingHit = false;
@@ -440,7 +440,7 @@ void Room::UpdateSnowballs(ULONGLONG now, float dt)
             float hitFraction = 1.0f;
             glm::vec3 playerContact{};
             if (hitSlot != INVALID_ID) {
-                // [12.07] 이 구간에서 플레이어에게 처음 닿는 위치를 찾는다.
+                // 이 구간에서 플레이어에게 처음 닿는 위치를 찾는다.
                 Snowball probe = snowball;
                 const glm::vec3 step = snowball.pos - prevPos;
                 float beforeHit = 0.0f;
@@ -462,7 +462,7 @@ void Room::UpdateSnowballs(ULONGLONG now, float dt)
             int wallX = INVALID_ID;
             int wallZ = INVALID_ID;
             if (inGrid) {
-                // [12.07] 눈덩이 반지름이 닿는 칸까지 검사한다.
+                // 눈덩이 반지름이 닿는 칸까지 검사한다.
                 const float halfBlock = BLOCK_SIZE * 0.5f;
                 const float offsetX = snowball.pos.x - gx * BLOCK_SIZE;
                 const float offsetZ = snowball.pos.z - gz * BLOCK_SIZE;
@@ -580,7 +580,7 @@ void Room::UpdateSnowballs(ULONGLONG now, float dt)
             SendMoveObject(snowball.objectId, snowball.pos);
     }
 
-    // [12.07] 같은 갱신의 피격은 먼저 닿은 순서대로 처리한다.
+    // 같은 갱신의 피격은 먼저 닿은 순서대로 처리한다.
     if (hitCount > 1) {
         std::sort(pendingHits, pendingHits + hitCount, [](const PendingHit& a, const PendingHit& b) {
             if (a.tickFraction == b.tickFraction)
@@ -622,7 +622,6 @@ void Room::Update(ULONGLONG now, float dt)
         UpdateCharacters(now, dt);
         UpdateSnowballs(now, dt);
 
-        // [11.27] 경기 중 지급 시각이 되면 참가자에게 아이템을 지급한다.
         if (state == ROOM_PLAYING && now >= nextItemMs) {
             for (int slot = 0; slot < MAX_ROOM_PLAYERS; ++slot)
                 GiveRandomItem(slot);
@@ -691,7 +690,6 @@ void Room::UseItem(int slot, ITEM_TYPE item)
     if (found == end)
         return;
 
-    // [11.23] 뒤의 아이템을 당겨서 빈칸 없이 보관한다.
     std::copy(found + 1, end, found);
     --player.itemCount;
     *effect = true;
@@ -753,7 +751,7 @@ void Room::AddSnowWall(int gx, int gz)
     packet.object_id = objectId;
     packet.obj_type = OBJ_SNOW_WALL;
     packet.owner_slot = 0xFF;
-    // [11.22] 클라이언트가 눈 벽을 그리는 좌표에 맞춘다.
+    // 클라이언트가 눈 벽을 그리는 좌표에 맞춘다.
     packet.x = gx * BLOCK_SIZE;
     packet.y = GROUND_TOP + height / 2.0f;
     packet.z = gz * BLOCK_SIZE;

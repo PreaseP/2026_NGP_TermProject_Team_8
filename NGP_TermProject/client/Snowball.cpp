@@ -52,7 +52,6 @@ void Snowball::generateSphere(float radius, int segments, std::vector<glm::vec3>
             int current = i * (segments + 1) + j;
             int next = current + segments + 1;
 
-            // 첫 번째 삼각형
             finalVertices.push_back(vertices[current]);
             finalVertices.push_back(vertices[next]);
             finalVertices.push_back(vertices[current + 1]);
@@ -65,7 +64,6 @@ void Snowball::generateSphere(float radius, int segments, std::vector<glm::vec3>
             finalTexCoords.push_back(texCoords[next]);
             finalTexCoords.push_back(texCoords[current + 1]);
 
-            // 두 번째 삼각형
             finalVertices.push_back(vertices[next]);
             finalVertices.push_back(vertices[next + 1]);
             finalVertices.push_back(vertices[current + 1]);
@@ -93,7 +91,6 @@ void Snowball::initializeBuffers(float radius)
     generateSphere(radius, 16, vertices, normals, texCoords);
     vertexCount = static_cast<GLsizei>(vertices.size());
 
-    // OpenGL 버퍼 생성
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
     glGenBuffers(1, &nbo);
@@ -101,19 +98,16 @@ void Snowball::initializeBuffers(float radius)
 
     glBindVertexArray(vao);
 
-    // 버텍스 위치 데이터
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(glm::vec3), vertices.data(), GL_STATIC_DRAW);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), (void*)0);
 
-    // 법선 데이터
     glBindBuffer(GL_ARRAY_BUFFER, nbo);
     glBufferData(GL_ARRAY_BUFFER, normals.size() * sizeof(glm::vec3), normals.data(), GL_STATIC_DRAW);
     glEnableVertexAttribArray(1);
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), (void*)0);
 
-    // 텍스처 좌표 데이터
     glBindBuffer(GL_ARRAY_BUFFER, tbo);
     glBufferData(GL_ARRAY_BUFFER, texCoords.size() * sizeof(glm::vec2), texCoords.data(), GL_STATIC_DRAW);
     glEnableVertexAttribArray(2);
@@ -125,10 +119,8 @@ void Snowball::initializeBuffers(float radius)
 
 void Snowball::render(GLuint shaderProgram, const glm::vec3& color, GLuint texture) const
 {
-    // 모델 행렬
     glm::mat4 model = glm::translate(glm::mat4(1.0f), position);
     
-    // 법선 행렬
     glm::mat3 normalMatrix = glm::mat3(glm::transpose(glm::inverse(model)));
     
     GLint modelLoc = glGetUniformLocation(shaderProgram, "model");

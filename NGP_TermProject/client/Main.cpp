@@ -1,7 +1,7 @@
 ﻿#define _CRT_SECURE_NO_WARNINGS
 #define STB_IMAGE_IMPLEMENTATION
 
-// [11.6] Winsock2가 OpenGL의 Windows 헤더보다 먼저 포함되도록 한다.
+// Winsock2가 OpenGL의 Windows 헤더보다 먼저 포함되도록 한다.
 #include "GameClient.h"
 #include <iostream>
 #include <gl/glew.h>
@@ -61,18 +61,16 @@ static Winner winner = Winner::NONE;
 static Steve_Camera steveCamera;
 static Alex_Camera alexCamera;
 static Map gameMap;
-// [11.6] 시작 함수와 타이머에서 같은 클라이언트를 사용한다.
 static GameClient gameClient;
 
 static Steve::Character* matchSteve[MAX_ROOM_PLAYERS]{};
 static Alex::Character* matchAlex[MAX_ROOM_PLAYERS]{};
-// [11.23] 모든 네트워크 눈덩이는 같은 구 모양으로 그린다.
 static Snowball* matchSnowball = nullptr;
-static Snow matchSnowWalls("snow.png"); // [11.26] 경기에서 받은 눈 벽을 그린다.
+static Snow matchSnowWalls("snow.png");
 static GLuint landingMarkerVao = 0, landingMarkerVbo = 0;
 static bool matchSceneInitialized = false;
-static Part matchShield; // [12.1] 두 플레이어가 같은 방패 모양을 사용한다.
-static Part shieldBlockRing; // [12.1] 방패가 공격을 막을 때 그릴 고리
+static Part matchShield;
+static Part shieldBlockRing;
 
 static void ReleasePart(Part& part)
 {
@@ -101,13 +99,11 @@ void ClearMatchScene() {
         ReleaseCharacter(matchSteve[slot]);
         ReleaseCharacter(matchAlex[slot]);
     }
-    // [11.23] 경기 화면을 정리할 때 눈덩이의 그래픽 자원도 비운다.
     delete matchSnowball;
     matchSnowball = nullptr;
-    matchSnowWalls.cleanup(); // [11.26] 경기 전환과 창 종료 때 눈 벽을 정리한다.
-    ReleasePart(matchShield); // [12.1] 경기 화면과 함께 방패 모양도 정리한다.
+    matchSnowWalls.cleanup();
+    ReleasePart(matchShield);
     ReleasePart(shieldBlockRing);
-    // [11.24] 경기 화면과 함께 조준점 그리기 자료도 비운다.
     glDeleteVertexArrays(1, &landingMarkerVao);
     glDeleteBuffers(1, &landingMarkerVbo);
     landingMarkerVao = landingMarkerVbo = 0;
@@ -119,7 +115,7 @@ static float maxChargeTime = 1.0f;
 static GLuint faceVAO = 0, faceVBO = 0;
 static bool faceBuffersInitialized = false;
 
-// [11.25] 경기 HUD에서 사용할 PNG를 한 번만 불러와 함께 사용한다.
+// 경기 HUD에서 사용할 PNG를 한 번만 불러와 함께 사용한다.
 struct GameUITextures {
     GLuint stevePortrait = 0;
     GLuint alexPortrait = 0;
@@ -128,23 +124,22 @@ struct GameUITextures {
     GLuint fullHeartFlash = 0;
     GLuint emptyHeartFlash = 0;
     GLuint itemSlot = 0;
-    GLuint itemShield = 0; // [11.30] 방어막 아이콘
-    GLuint itemPowerUp = 0; // [11.30] 공격 강화 아이콘
+    GLuint itemShield = 0;
+    GLuint itemPowerUp = 0;
 };
 static GameUITextures gameUITextures;
-static GLuint powerUpBorderTexture = 0; // [12.1] 내 화면 가장자리
-static GLuint powerUpAuraTexture = 0; // [12.1] 강화한 플레이어의 발밑
-static GLuint poweredSnowballTexture = 0; // [12.1] 던진 강화 눈덩이의 붉은 눈 무늬
+static GLuint powerUpBorderTexture = 0;
+static GLuint powerUpAuraTexture = 0;
+static GLuint poweredSnowballTexture = 0;
 
-// [변경 1] 창과 그래픽 준비를 맡는 함수 선언. argc는 GLUT가 갱신할 수 있어 참조로 받는다.
+// argc는 GLUT가 갱신할 수 있어 참조로 받는다.
 bool InitOpenGL(int& argc, char** argv);
 
-// [통합 종료] 창 닫기 콜백 전용 정리 함수.
 void OnExit();
 
 void OnMouseButton(int button, int state, int x, int y);
 void OnMouseMove(int x, int y);
-void OnMouseEnterLeave(int state); // [11.12] 창 밖으로 나가면 버튼 효과를 끈다.
+void OnMouseEnterLeave(int state);
 void Keyboard(unsigned char key, int x, int y);
 void KeyboardUp(unsigned char key, int x, int y);
 void SpecialKeyboard(int key, int x, int y);
@@ -158,47 +153,38 @@ GLvoid Reshape(int w, int h);
 void initializeFaceBuffers();
 GLuint loadTexture(const char* path, GLint minFilter = GL_LINEAR, bool whiteFallback = true);
 
-//--- 셰이더 관련 변수들
 GLint width, height;
 GLuint shaderProgramID;
 GLuint vertexShader;
 GLuint fragmentShader;
 GLchar* vertexSource, * fragmentSource;
 
-// [변경 2 시작] 원래 main() 안에 있던 창 생성 ~ 타이틀 초기화를 그대로 옮겼다.
-// 준비에 성공하면 true, 실패하면 false를 반환한다. 게임 진행 로직은 포함하지 않는다.
 bool InitOpenGL(int& argc, char** argv)
 {
-	//--- 윈도우생성하기
 	glutInit(&argc, argv);
 	glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA | GLUT_DEPTH);
 	glutInitWindowPosition(100, 100);
 	glutInitWindowSize(WinX, WinY);
 	glutCreateWindow("Minecraft Snowball Fight");
-	// [종료 변경 2] X로 닫아도 프로세스를 즉시 끝내지 않고 main()으로 돌아오게 한다.
+	// X로 닫아도 프로세스를 즉시 끝내지 않고 main()으로 돌아오게 한다.
 	glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
 
 	std::cout << "GLUT 초기화 완료" << std::endl;
 
-	//--- GLEW 초기화하기
 	glewExperimental = GL_TRUE;
 	GLenum glewStatus = glewInit();
 	if (glewStatus != GLEW_OK) {
 		std::cerr << "GLEW 초기화 실패: " << glewGetErrorString(glewStatus) << std::endl;
 		return false;
 	}
-	// [통합 종료 1] GL 함수가 준비된 뒤, 실제 정리는 창 닫기 콜백 한 곳에만 등록한다.
-	// [11.3] 창 X로 닫으면 freeglut이 이 콜백을 호출한다.
+	// GL 함수가 준비된 뒤, 실제 정리는 창 닫기 콜백 한 곳에만 등록한다.
 	glutCloseFunc(OnExit);
 
-	// OpenGL 버전 확인
 	std::cout << "OpenGL Version: " << glGetString(GL_VERSION) << std::endl;
 	std::cout << "GLSL Version: " << glGetString(GL_SHADING_LANGUAGE_VERSION) << std::endl;
 
-	//--- 세이더읽어와서세이더프로그램만들기
 	make_shaderProgram();
 
-	// 셰이더 프로그램이 제대로 생성되었는지 확인
 	if (shaderProgramID == 0) {
 		std::cerr << "셰이더 프로그램 생성 실패" << std::endl;
 		return false;
@@ -206,35 +192,27 @@ bool InitOpenGL(int& argc, char** argv)
 
 	std::cout << "셰이더 프로그램 생성 완료" << std::endl;
 
-	// 타이틀 화면 초기화
 	titleScreen.initialize();
 	finishScreen.initialize();
-	// [11.25] 경기 화면 위에 올릴 이미지도 미리 불러온다.
 	gameUITextures.stevePortrait = loadTexture("Images/Hud/portrait_steve.png");
 	gameUITextures.alexPortrait = loadTexture("Images/Hud/portrait_alex.png");
 	gameUITextures.fullHeart = loadTexture("Images/Hud/heart_full.png");
-	// [11.25] 줄어든 체력을 표시할 빈 하트도 준비한다.
 	gameUITextures.emptyHeart = loadTexture("Images/Hud/heart_empty.png");
-	// [11.25] 피격으로 깜빡일 때 쓸 흰 테두리 하트를 준비한다.
 	gameUITextures.fullHeartFlash = loadTexture("Images/Hud/heart_full_flash.png");
 	gameUITextures.emptyHeartFlash = loadTexture("Images/Hud/heart_empty_flash.png");
 	gameUITextures.itemSlot = loadTexture("Images/Hud/item_slot.png");
-	// [11.30] HUD 크기로 줄일 때 밉맵으로 아이콘을 그린다.
+	// HUD 크기로 줄일 때 밉맵으로 아이콘을 그린다.
 	gameUITextures.itemShield = loadTexture("Images/Hud/item_shield.png", GL_LINEAR_MIPMAP_LINEAR);
 	gameUITextures.itemPowerUp = loadTexture("Images/Hud/item_power_up.png", GL_LINEAR_MIPMAP_LINEAR);
-	// [12.1] 공격 강화가 켜져 있는 동안 그릴 두 이미지를 준비한다.
 	powerUpBorderTexture = loadTexture("Images/Item/item_border_power_up.png", GL_LINEAR, false);
 	powerUpAuraTexture = loadTexture("Images/Item/item_aura_power_up.png", GL_LINEAR_MIPMAP_LINEAR, false);
 	poweredSnowballTexture = loadTexture("Images/Item/snow_power_up.png", GL_LINEAR_MIPMAP_LINEAR, false);
 	return true;
 }
 
-// [변경 2 끝]
-
-// [통합 종료] freeglut이 창을 닫을 때 한 번 호출한다. 직접 호출하지 않는다.
 void OnExit()
 {
-	gameClient.Shutdown(); // [11.9] 창이 닫히면 네트워크부터 정리한다.
+	gameClient.Shutdown();
 
 	titleScreen.cleanup();
 	finishScreen.cleanup();
@@ -253,7 +231,6 @@ void OnExit()
 
 	glDeleteVertexArrays(1, &faceVAO);
 	glDeleteBuffers(1, &faceVBO);
-	// [11.25] 창이 닫힐 때 HUD 이미지도 정리한다.
 	const GLuint textureIds[] = { gameUITextures.stevePortrait, gameUITextures.alexPortrait,
 		gameUITextures.fullHeart, gameUITextures.emptyHeart, gameUITextures.fullHeartFlash,
 		gameUITextures.emptyHeartFlash, gameUITextures.itemSlot, gameUITextures.itemShield,
@@ -275,30 +252,24 @@ void OnExit()
 	std::cout << "종료 정리 완료" << std::endl;
 }
 
-// [종료 변경 3 끝]
-
 int main(int argc, char** argv)
 {
 	std::cout << "프로그램 시작" << std::endl;
 
-	// [변경 3] 길게 있던 초기화 코드 대신 위 함수를 호출한다. 실패 시 기존처럼 종료한다.
 	if (!InitOpenGL(argc, argv)) {
-		// [통합 종료 2] 초기화 실패도 창 닫기 경로로 처리한다.
 		glutDestroyWindow(glutGetWindow());
 		glutMainLoopEvent(); // 예약된 창 닫기를 처리하고, 등록되어 있으면 OnExit 호출
 		return 1;
 	}
 
-	// [11.6] 일단 같은 PC의 서버에 접속한다. 팀 서버 연결 시 주소 변경
 	if (!gameClient.Init(gameClient.GetServerAddress())) {
 		std::cerr << "클라이언트 네트워크 초기화 실패" << std::endl;
 	}
 
 	std::cout << "\n=== MINECRAFT SNOWBALL FIGHT ===" << std::endl;
-	std::cout << "닉네임 입력 후 GAME START 클릭 또는 Enter: 로그인" << std::endl; // [11.7]
+	std::cout << "닉네임 입력 후 GAME START 클릭 또는 Enter: 로그인" << std::endl;
 	std::cout << "종료: 창의 X 버튼" << std::endl;
 
-	//--- 콜백 등록
 	glutDisplayFunc(Drawscene);
 	glutReshapeFunc(Reshape);
 	glutKeyboardFunc(Keyboard);
@@ -306,7 +277,7 @@ int main(int argc, char** argv)
 	glutSpecialFunc(SpecialKeyboard);
 	glutMouseFunc(OnMouseButton);
 	glutPassiveMotionFunc(OnMouseMove);
-	glutMotionFunc(OnMouseMove); // [11.12] 누른 채 움직일 때도 위치 갱신
+	glutMotionFunc(OnMouseMove);
 	glutEntryFunc(OnMouseEnterLeave);
 	timeBeginPeriod(1);
 	glutTimerFunc(16, TimerFunction, 1);
@@ -322,7 +293,6 @@ GLuint loadTexture(const char* path, GLint minFilter, bool whiteFallback)
 	glGenTextures(1, &textureID);
 	glBindTexture(GL_TEXTURE_2D, textureID);
 
-	// 텍스처 파라미터 설정
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minFilter);
@@ -343,7 +313,7 @@ GLuint loadTexture(const char* path, GLint minFilter, bool whiteFallback)
 		else
 			format = GL_RGB;
 
-		// [12.1] PNG가 넘긴 픽셀은 행 사이에 빈 바이트가 없이 붙어 있다.
+		// PNG가 넘긴 픽셀은 행 사이에 빈 바이트가 없이 붙어 있다.
 		GLint previousAlignment;
 		glGetIntegerv(GL_UNPACK_ALIGNMENT, &previousAlignment);
 		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -405,18 +375,16 @@ void initializeFaceBuffers()
 
 constexpr ULONGLONG powerUpPulsePeriodMs = 1500;
 
-// [12.1] 현재 시각을 한 주기 안의 각도로 바꾼다.
 static float PowerUpAnimationAngle(ULONGLONG nowMs, ULONGLONG periodMs)
 {
     return glm::two_pi<float>() * static_cast<float>(nowMs % periodMs) / static_cast<float>(periodMs);
 }
 
-// [11.25] 경기 화면 위에 내 초상화, 하트 5개, 빈 아이템 틀을 그린다.
 static void DrawGameUI(CHARACTER_TYPE character, int hp, int winWidth, int winHeight, bool powerUpActive)
 {
     initializeFaceBuffers();
 
-    // [11.25] 1200×675 배치를 기준으로 창 크기에 맞춰 같은 비율로 줄인다.
+    // 1200×675 배치를 기준으로 창 크기에 맞춰 같은 비율로 줄인다.
     const float scale = std::min(winWidth / 1200.0f, winHeight / 675.0f);
     const glm::mat4 projection = glm::ortho(0.0f, float(winWidth), 0.0f, float(winHeight));
     const glm::mat4 view(1.0f);
@@ -454,9 +422,7 @@ static void DrawGameUI(CHARACTER_TYPE character, int hp, int winWidth, int winHe
         glDrawArrays(GL_TRIANGLES, 0, 6);
     };
 
-    // [12.1] 내 강화가 켜져 있으면 창 전체에 테두리 이미지를 깔고 그 위에 HUD를 그린다.
     if (powerUpActive && powerUpBorderTexture != 0) {
-        // [12.1] 테두리의 알파 배율만 0.8에서 1.0 사이로 바꾼다.
         const float angle = PowerUpAnimationAngle(GetTickCount64(), powerUpPulsePeriodMs);
         const float opacity = 0.9f + 0.1f * std::sin(angle);
         glUniform4f(uiColorLoc, 1.0f, 1.0f, 1.0f, opacity);
@@ -464,14 +430,13 @@ static void DrawGameUI(CHARACTER_TYPE character, int hp, int winWidth, int winHe
         glUniform4f(uiColorLoc, 1.0f, 1.0f, 1.0f, 1.0f);
     }
 
-    // [11.25] 왼쪽 위 기준 위치를 기존 사각형의 중심 좌표로 바꾼다.
+    // 왼쪽 위 기준 위치를 기존 사각형의 중심 좌표로 바꾼다.
     const auto drawIcon = [&](GLuint texture, float left, float top, float size) {
         drawImage(texture, left * scale, top * scale, size * scale, size * scale);
     };
 
     const GLuint portrait = character == CHAR_STEVE ? gameUITextures.stevePortrait : gameUITextures.alexPortrait;
     drawIcon(portrait, 22.0f, 24.0f, 96.0f);
-    // [11.25] 첫 하트의 위치를 맞추고 하트끼리 가깝게 붙인다.
     constexpr float heartSize = 56.0f;
     constexpr float heartSpacing = 55.0f;
     constexpr int heartCount = 5;
@@ -480,7 +445,6 @@ static void DrawGameUI(CHARACTER_TYPE character, int hp, int winWidth, int winHe
     const GLuint fullHeart = flashHearts ? gameUITextures.fullHeartFlash : gameUITextures.fullHeart;
     const GLuint emptyHeart = flashHearts ? gameUITextures.emptyHeartFlash : gameUITextures.emptyHeart;
     for (int heart = 0; heart < heartCount; ++heart) {
-        // [11.25] 이 칸에 남은 체력이 있으면 가득 찬 하트를 그린다.
         const GLuint texture = hp > heart * hpPerHeart ? fullHeart : emptyHeart;
         drawIcon(texture, 142.5f + heart * heartSpacing, 40.0f, heartSize);
     }
@@ -489,7 +453,6 @@ static void DrawGameUI(CHARACTER_TYPE character, int hp, int winWidth, int winHe
     constexpr float itemSlotSize = 96.0f;
     drawIcon(gameUITextures.itemSlot, itemSlotLeft, itemSlotTop, itemSlotSize);
 
-    // [11.30] 보유한 아이템의 아이콘을 칸 가운데에 그린다.
     ITEM_TYPE heldItem{};
     const bool hasItem = gameClient.TryGetHeldItem(heldItem);
     if (hasItem) {
@@ -498,7 +461,6 @@ static void DrawGameUI(CHARACTER_TYPE character, int hp, int winWidth, int winHe
         drawIcon(icon, itemSlotLeft + iconInset, itemSlotTop + iconInset, itemSlotSize - 2.0f * iconInset);
     }
 
-    // [11.27] 지급 주기를 작은 숫자와 차오르는 막대로 표시한다.
     const int remainingMs = gameClient.GetItemGrantRemainingMs();
     const int seconds = (remainingMs + 999) / 1000;
     const float progress = 1.0f - remainingMs / static_cast<float>(ITEM_INTERVAL_MS);
@@ -518,7 +480,6 @@ static void DrawGameUI(CHARACTER_TYPE character, int hp, int winWidth, int winHe
     drawPanel(26.0f, 265.0f, 88.0f, 5.0f, glm::vec4(0.23f, 0.25f, 0.29f, 1.0f));
     drawPanel(26.0f, 265.0f, 88.0f * progress, 5.0f, gaugeColor);
 
-    // [11.27] 기존 메뉴의 영문 글꼴을 HUD 크기에 맞춰 재사용한다.
     const glm::mat4 textProjection = glm::ortho(0.0f, float(winWidth), float(winHeight), 0.0f);
     glUniformMatrix4fv(glGetUniformLocation(shaderProgramID, "projection"), 1, GL_FALSE, &textProjection[0][0]);
     titleScreen.centeredText(shaderProgramID, "NEXT " + std::to_string(seconds) + "s",
@@ -549,7 +510,6 @@ void KeyboardUp(unsigned char key, int x, int y)
 
 void SpecialKeyboard(int key, int x, int y)
 {
-    // [11.11] 로비에서는 위·아래 방향키로 방 선택만 바꾼다.
     if (gameClient.GetState() != CLIENT_LOBBY) return;
 
     if (key == GLUT_KEY_UP) gameClient.MoveRoomSelection(-1);
@@ -558,12 +518,10 @@ void SpecialKeyboard(int key, int x, int y)
 }
 void OnMouseButton(int button, int state, int x, int y)
 {
-    // [11.20] 경기 중 마우스 입력을 차징과 던지기 처리로 넘긴다.
     if (gameClient.GetState() == CLIENT_PLAYING) {
         gameClient.OnMouse(button, state);
         return;
     }
-	// [11.7] 버튼 클릭 로그인 요청
 	if (gameClient.GetState() == CLIENT_LOGIN) {
 		if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN) {
 			const int width = glutGet(GLUT_WINDOW_WIDTH);
@@ -575,14 +533,14 @@ void OnMouseButton(int button, int state, int x, int y)
 				gameClient.FocusServerAddress(false);
 			}
 			else if (titleScreen.hitsStart(x, y, width, height)) {
-				gameClient.OnKeyDown('\r'); // 엔터키랑 같은 처리
+				gameClient.OnKeyDown('\r');
 			}
 		}
 		glutPostRedisplay();
 		return;
 	}
 	if (gameClient.GetState() == CLIENT_LOBBY) return;
-	// [11.12] 나가기 버튼 클릭도 Esc와 같은 퇴장 처리로 보낸다.
+	// 나가기 버튼 클릭도 Esc와 같은 퇴장 처리로 보낸다.
 	if (gameClient.GetState() == CLIENT_ROOM) {
 		if (button == GLUT_LEFT_BUTTON && state == GLUT_DOWN) {
 			const int width = glutGet(GLUT_WINDOW_WIDTH);
@@ -592,7 +550,7 @@ void OnMouseButton(int button, int state, int x, int y)
 				gameClient.OnKeyDown(27);
 			}
 			else {
-				// [11.14] 화살표 클릭은 서버 전송 없이 내 미리보기만 바꾼다.
+				// 화살표 클릭은 서버 전송 없이 내 미리보기만 바꾼다.
 				const RoomPlayerInfo* me = gameClient.GetRoomPlayer(gameClient.GetMySlot());
 				if (me != nullptr && me->connected) {
 					const bool confirmed = gameClient.IsCharacterConfirmed();
@@ -603,7 +561,6 @@ void OnMouseButton(int button, int state, int x, int y)
 						titleScreen.ChangeCharacterPreview(1, me->character);
 					}
 					else if (!confirmed && titleScreen.IsMouseOverCharacterConfirm(x, y, width, height)) {
-						// [11.14] 현재 표시 중인 캐릭터를 기존 송신 버퍼에 등록한다.
 						C2S_SelectCharacter request{};
 						request.type = C2S_SELECT_CHARACTER;
 						request.character = static_cast<CHARACTER_TYPE>(titleScreen.GetPreviewCharacter(me->character));
@@ -624,16 +581,14 @@ void OnMouseButton(int button, int state, int x, int y)
 
 void OnMouseMove(int x, int y)
 {
-    // [11.12] 마우스 위치를 전달하면 대기실을 그릴 때 이미지를 고른다.
     titleScreen.SetMousePosition(x, y);
-    // [12.07] 경기 중 화면은 타이머에서 갱신한다.
+    // 경기 중 화면은 타이머에서 갱신한다.
     if (gameClient.GetState() != CLIENT_PLAYING)
         glutPostRedisplay();
 }
 
 void OnMouseEnterLeave(int state)
 {
-    // [11.12] 창 밖에서는 마우스 올림 효과를 남기지 않는다.
     if (state == GLUT_LEFT) {
         titleScreen.SetMousePosition(-1, -1);
         glutPostRedisplay();
@@ -643,11 +598,9 @@ void OnMouseEnterLeave(int state)
 void make_shaderProgram()
 {
 
-	// 먼저 파일에서 읽기 시도
 	vertexSource = filetobuf("vertex.glsl");
 	fragmentSource = filetobuf("fragment.glsl");
 
-	// 버텍스 셰이더
 	vertexShader = glCreateShader(GL_VERTEX_SHADER);
 	glShaderSource(vertexShader, 1, (const GLchar**)&vertexSource, 0);
 	glCompileShader(vertexShader);
@@ -662,7 +615,6 @@ void make_shaderProgram()
 		return;
 	}
 
-	// 프래그먼트 셰이더
 	fragmentShader = glCreateShader(GL_FRAGMENT_SHADER);
 	glShaderSource(fragmentShader, 1, (const GLchar**)&fragmentSource, 0);
 	glCompileShader(fragmentShader);
@@ -675,13 +627,11 @@ void make_shaderProgram()
 		return;
 	}
 
-	// 셰이더 프로그램 생성
 	shaderProgramID = glCreateProgram();
 	glAttachShader(shaderProgramID, vertexShader);
 	glAttachShader(shaderProgramID, fragmentShader);
 	glLinkProgram(shaderProgramID);
 
-	// 링크 상태 확인
 	glGetProgramiv(shaderProgramID, GL_LINK_STATUS, &result);
 	if (!result) {
 		glGetProgramInfoLog(shaderProgramID, 512, NULL, errorLog);
@@ -691,7 +641,7 @@ void make_shaderProgram()
 
 	glDeleteShader(vertexShader);
 	glDeleteShader(fragmentShader);
-	vertexShader = fragmentShader = 0; // [종료 변경 3] OnExit에서 이미 삭제한 셰이더를 재삭제하지 않는다.
+	vertexShader = fragmentShader = 0; // 방금 삭제한 셰이더를 OnExit에서 다시 삭제하지 않도록 한다.
 
 	glUseProgram(shaderProgramID);
 	glUniform1i(glGetUniformLocation(shaderProgramID, "texture1"), 0);
@@ -701,7 +651,6 @@ void make_shaderProgram()
 GLvoid Drawscene()
 {
 	if (shaderProgramID == 0) return;
-	// [11.14] 로비·로그인 등에서는 이전 대기실 미리보기를 비운다.
 	if (gameClient.GetState() != CLIENT_ROOM) titleScreen.ResetCharacterPreview();
 	if (gameClient.GetState() != CLIENT_PLAYING && matchSceneInitialized) ClearMatchScene();
 	glUseProgram(shaderProgramID);
@@ -710,23 +659,19 @@ GLvoid Drawscene()
 
 	switch (gameClient.GetState()) {
 	case CLIENT_LOGIN:
-		// [11.7] 닉네임 오류가 발생한 프레임에만 버튼 효과를 시작한다.
 		if (gameClient.ConsumeNameError()) titleScreen.PlayNameError();
 		titleScreen.render(shaderProgramID);
-		// [11.7] 닉네임과 버튼은 배경 이미지 위에 매 프레임 따로 그린다.
 		titleScreen.renderLoginUI(shaderProgramID, gameClient.GetName(), gameClient.GetErrorMessage(),
 			gameClient.GetServerAddress(),
 			gameClient.IsServerAddressFocused(), gameClient.IsServerAddressSelected());
 		break;
 
-	case CLIENT_LOBBY: // [11.10] 로그인 성공 후 로비 이미지를 그린다.
-		// [11.11] 현재 선택 위치를 화면에도 전달한다.
+	case CLIENT_LOBBY:
 		titleScreen.renderLobby(shaderProgramID, gameClient.GetRoom(0), gameClient.GetRoomCount(),
 			gameClient.GetSelectedRoomIndex(), gameClient.GetErrorMessage());
 		break;
 
-	case CLIENT_ROOM: // [11.11] 서버가 입장을 허용한 뒤 안내를 표시한다.
-		// [11.12] 저장된 두 자리 참가자 정보를 화면에 전달한다.
+	case CLIENT_ROOM:
 		titleScreen.renderRoomEntry(shaderProgramID, gameClient.GetMyRoomId(), gameClient.GetMySlot(),
 			gameClient.GetRoomPlayer(0));
 		break;
@@ -745,7 +690,7 @@ GLvoid Drawscene()
                     matchAlex[slot]->pos = player->renderPos;
                 }
             }
-            // [11.23] 그리기에 쓸 눈덩이 모양을 경기 시작 때 한 번 준비한다.
+            // 그리기에 쓸 눈덩이 모양을 경기 시작 때 한 번 준비한다.
             matchSnowball = new Snowball(0.15f);
             matchSceneInitialized = true;
         }
@@ -767,17 +712,16 @@ GLvoid Drawscene()
             view = alexCamera.getViewMatrix();
             projection = alexCamera.getProjectionMatrix(static_cast<float>(winW), static_cast<float>(winH));
         }
-        // [11.25] 맞은 직후 3D 화면을 살짝 뒤로 밀고 기울인다.
         const float hitStrength = gameClient.GetHitEffectStrength(mySlot);
         if (hitStrength > 0.0f) {
-            glm::mat4 recoil = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, -0.10f * hitStrength)); //recoil 뒷걸음질
+            glm::mat4 recoil = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, -0.10f * hitStrength));
             recoil = glm::rotate(recoil, glm::radians(-3.0f) * hitStrength, glm::vec3(1.0f, 0.0f, 0.0f));
             recoil = glm::rotate(recoil, glm::radians(4.0f) * hitStrength, glm::vec3(0.0f, 0.0f, 1.0f));
             view = recoil * view;
             cameraPos = glm::vec3(glm::inverse(view)[3]);
         }
         renderWorld(view, projection);
-        // [11.25] 맵과 캐릭터를 그린 다음 HUD를 화면 위에 올린다.
+        // 맵과 캐릭터를 그린 다음 HUD를 화면 위에 올린다.
         DrawGameUI(me->character, gameClient.GetHP(mySlot), winW, winH, me->powerUpActive);
 		break;
 	}
@@ -788,7 +732,7 @@ GLvoid Drawscene()
 			const S2C_GameStartResult* start = gameClient.GetGameStartResult();
 			if (result == nullptr || start == nullptr) break;
 
-			// [11.28] 승자 이미지는 캐릭터로 고르고, 내 승패는 자리 번호로 판단한다.
+			// 승자 이미지는 캐릭터로 고르고, 내 승패는 자리 번호로 판단한다.
 			const Winner resultWinner = start->character[result->winner_slot] == CHAR_STEVE
 				? Winner::STEVE : Winner::ALEX;
 			glViewport(0, 0, glutGet(GLUT_WINDOW_WIDTH), glutGet(GLUT_WINDOW_HEIGHT));
@@ -828,7 +772,6 @@ struct LandingMarker {
     float tilt;
 };
 
-// [11.24] 지금 놓으면 눈덩이가 바닥 높이와 뒤쪽 벽 중 어디에 먼저 닿는지 구한다.
 static LandingMarker PredictSnowballMarker(const ClientObject& player, int slot, float chargeSeconds)
 {
     // 서버 Room::ThrowSnowball과 같은 시작 위치, 방향, 속도를 사용한다.
@@ -890,7 +833,6 @@ static LandingMarker PredictSnowballMarker(const ClientObject& player, int slot,
     return { glm::vec3(position.x, groundY + markerOffset, landingZ), 0.0f };
 }
 
-// [11.24] 예상 위치에 빨간 원과 가운데 십자가를 함께 그린다.
 static void DrawLandingMarker(const LandingMarker& marker)
 {
     constexpr int segments = 32;
@@ -949,7 +891,6 @@ static void DrawLandingMarker(const LandingMarker& marker)
     if (!blendEnabled) glDisable(GL_BLEND);
 }
 
-// [12.1] 기존 이미지 사각형을 바닥에 눕혀 강화한 캐릭터의 발밑에 그린다.
 static void DrawPowerUpAura(const glm::vec3& position, ULONGLONG nowMs)
 {
     if (powerUpAuraTexture == 0) return;
@@ -957,12 +898,11 @@ static void DrawPowerUpAura(const glm::vec3& position, ULONGLONG nowMs)
     constexpr float baseRadius = 1.1f * BLOCK_SIZE;
     constexpr float groundY = BLOCK_SIZE * 0.5f + 0.02f;
     constexpr ULONGLONG rotationPeriodMs = 8000;
-    // [12.1] 발밑 중심은 고정하고 반지름만 3%씩 커졌다 작아지게 한다.
     const float pulseAngle = PowerUpAnimationAngle(nowMs, powerUpPulsePeriodMs);
     const float radius = baseRadius * (1.0f + 0.03f * std::sin(pulseAngle));
     const float rotationAngle = PowerUpAnimationAngle(nowMs, rotationPeriodMs);
 
-    // [12.1] 바닥 끝을 넘어가도 원 전체를 그리며, 위를 향한 Y축을 중심으로 회전한다.
+    // 바닥 끝을 넘어가도 원 전체를 그리며, 위를 향한 Y축을 중심으로 회전한다.
     glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(position.x, groundY, position.z));
     model = glm::rotate(model, rotationAngle, glm::vec3(0.0f, 1.0f, 0.0f));
     model = glm::rotate(model, -glm::half_pi<float>(), glm::vec3(1.0f, 0.0f, 0.0f));
@@ -1000,7 +940,6 @@ static void DrawPowerUpAura(const glm::vec3& position, ULONGLONG nowMs)
     if (!blendEnabled) glDisable(GL_BLEND);
 }
 
-// [12.1] 방패 PNG의 나무 판과 금속 테두리를 육면체의 각 면에 맞춘다.
 static void InitializeMatchShield()
 {
     // PNG를 256칸으로 보았을 때 오른쪽의 어두운 금속 부분을 옆면에 쓴다.
@@ -1022,20 +961,18 @@ static void InitializeMatchShield()
     const glm::vec2 upperRight = imageUV(173.0f, 57.0f);
     const glm::vec2 upperLeft = imageUV(58.0f, 18.0f);
     const glm::vec2 panelUVs[] = { lowerLeft, lowerRight, upperRight, upperRight, upperLeft, lowerLeft };
-    std::copy_n(panelUVs, 6, texCoords.begin() + 24); // +Z 면
-    std::copy_n(panelUVs, 6, texCoords.begin() + 30); // -Z 면
+    std::copy_n(panelUVs, 6, texCoords.begin() + 24);
+    std::copy_n(panelUVs, 6, texCoords.begin() + 30);
 
     Init::uploadMesh(positions, normals, texCoords,
         matchShield.vao, matchShield.vbo, matchShield.nbo, matchShield.tbo, matchShield.count);
 }
 
-// [12.1] 방패와 방어 고리가 같은 위치를 기준으로 시작한다.
 static glm::vec3 GetMatchShieldCenter(const glm::vec3& position, float forward)
 {
     return position + glm::vec3(0.0f, 0.07f, 0.80f * forward);
 }
 
-// [12.1] 방패가 켜진 캐릭터 앞에 텍스처를 입힌 얇은 육면체를 띄운다.
 static void DrawMatchShield(const glm::vec3& position, int slot)
 {
     if (matchShield.vao == 0) InitializeMatchShield();
@@ -1058,7 +995,7 @@ static void DrawMatchShield(const glm::vec3& position, int slot)
     glUniform1i(cutoutLoc, 0);
 }
 
-// [12.1] 흰 고리를 양쪽 시점에서 볼 수 있도록 세로로 세운다.
+// 흰 고리를 양쪽 시점에서 볼 수 있도록 세로로 세운다.
 static void InitializeShieldBlockRing()
 {
     constexpr int segments = 40;
@@ -1083,7 +1020,6 @@ static void InitializeShieldBlockRing()
     shieldBlockRing.count = 2 * (segments + 1);
 }
 
-// [12.1] 방패 앞에서 시작한 고리 두 개가 차례로 캐릭터 뒤쪽으로 지나간다.
 static void DrawShieldBlockEffect(const glm::vec3& position, int slot, ULONGLONG elapsedMs)
 {
     constexpr ULONGLONG ringDurationMs = 300;
@@ -1179,7 +1115,6 @@ GLvoid renderWorld(const glm::mat4& view, const glm::mat4& projection)
         const ClientObject* player = gameClient.GetObject(slot);
         const float facing = slot == 0 ? 0.0f : 180.0f;
         const bool drawPlayer = slot != mySlot;
-        // [11.25] 맞은 캐릭터를 그릴 동안에만 붉은색을 섞는다.
         glUniform1f(hitTintLoc, drawPlayer ? 0.65f * gameClient.GetHitEffectStrength(slot) : 0.0f);
         if (matchSteve[slot]) {
             matchSteve[slot]->pos = player->renderPos;
@@ -1192,7 +1127,6 @@ GLvoid renderWorld(const glm::mat4& view, const glm::mat4& projection)
     }
     glUniform1f(hitTintLoc, 0.0f);
 
-    // [12.1] 방패는 시점과 관계없이 사용하는 캐릭터의 위치를 따라간다.
     for (int slot = 0; slot < MAX_ROOM_PLAYERS; ++slot) {
         const ClientObject* player = gameClient.GetObject(slot);
         if (player && player->shieldActive) {
@@ -1201,23 +1135,19 @@ GLvoid renderWorld(const glm::mat4& view, const glm::mat4& projection)
     }
 
     std::vector<SnowWallVisual> walls;
-    // [11.23] 저장된 눈덩이를 서버가 알려 준 표시 위치에 그린다.
     for (const auto& entry : gameClient.GetObjects()) {
         const ClientObject& object = entry.second;
         if (object.type == OBJ_SNOWBALL) {
             matchSnowball->setPosition(object.renderPos);
-            // [12.1] 서버가 강화했다고 알려 준 눈덩이에만 붉은 눈 무늬를 씌운다.
             const GLuint texture = object.powered ? poweredSnowballTexture : 0;
             matchSnowball->render(shaderProgramID, glm::vec3(1.0f), texture);
         } else if (object.type == OBJ_SNOW_WALL) {
-            // [11.26] 이번 프레임에 표시할 눈 벽의 중심과 높이를 모은다.
             walls.push_back({ object.renderPos, object.height });
         }
     }
     matchSnowWalls.setWallVisuals(std::move(walls));
     matchSnowWalls.render(shaderProgramID);
 
-    // [12.1] 강화가 켜진 자리마다 해당 진영 바닥에 아우라를 그린다.
     const ULONGLONG nowMs = GetTickCount64();
     for (int slot = 0; slot < MAX_ROOM_PLAYERS; ++slot) {
         const ClientObject* player = gameClient.GetObject(slot);
@@ -1231,7 +1161,6 @@ GLvoid renderWorld(const glm::mat4& view, const glm::mat4& projection)
         }
     }
 
-    // [11.24] 내 차징 중에만 예상 착지점을 바닥에 그린다.
     float chargeSeconds;
     if (gameClient.TryGetChargeSeconds(chargeSeconds)) {
         DrawLandingMarker(PredictSnowballMarker(*gameClient.GetObject(mySlot), mySlot, chargeSeconds));
@@ -1274,7 +1203,7 @@ void UpdateMatchCharacter(CharacterType* character, const ClientObject& player, 
 
 void TimerFunction(int value)
 {
-	// [11.6] 타이틀 화면에서도 통신을 처리하도록 화면 검사 전에 호출한다.
+	// 타이틀 화면에서도 통신을 처리하도록 화면 검사 전에 호출한다.
 	gameClient.Tick();
 
     const int now = glutGet(GLUT_ELAPSED_TIME);

@@ -52,7 +52,7 @@ void Ground::render() const
     GLint lightingEnabledLoc = glGetUniformLocation(shaderProgramID, "lightingEnabled");
     
     if (lightingEnabledLoc != -1) {
-        glUniform1i(lightingEnabledLoc, 1); // true
+        glUniform1i(lightingEnabledLoc, 1);
     }
     
     if (lightPosLoc != -1) {

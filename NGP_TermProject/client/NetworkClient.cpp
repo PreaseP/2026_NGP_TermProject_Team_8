@@ -5,7 +5,6 @@
 
 #pragma comment(lib, "ws2_32.lib")
 
-// [11.2] Windows에서 소켓을 사용할 준비. 연결 자체는 아직 하지 않는다.
 bool NetworkClient::InitNetwork()
 {
     if (initialized) return true;
@@ -21,7 +20,6 @@ bool NetworkClient::InitNetwork()
     return true;
 }
 
-// [11.2] 숫자 IPv4 주소로 TCP 연결. 예: "127.0.0.1", 기본 포트는 protocol.h의 9000.
 bool NetworkClient::ConnectToServer(const char* ip, unsigned short port)
 {
     if (!initialized) {
@@ -55,7 +53,6 @@ bool NetworkClient::ConnectToServer(const char* ip, unsigned short port)
         return false;
     }
     // 작은 게임 요청을 모아 두느라 지연하지 않도록 Nagle 알고리즘을 끈다.
-    // 공용 NetUtil은 아직 없으므로 이번 단계에서는 해당 Windows API를 직접 호출한다.
     const BOOL noDelay = TRUE;
     if (setsockopt(sock, IPPROTO_TCP, TCP_NODELAY,
             reinterpret_cast<const char*>(&noDelay), sizeof(noDelay)) == SOCKET_ERROR) {
@@ -76,44 +73,37 @@ bool NetworkClient::ConnectToServer(const char* ip, unsigned short port)
     return true;
 }
 
-// [11.2] 현재 클라이언트가 연결 소켓을 소유하는지 확인한다.
-// 상대가 끊었는지는 다음 단계의 recv 결과(0 또는 오류)를 통해 판단한다.
+// 상대가 연결을 끊었는지는 recv 결과를 확인해야 알 수 있다.
 bool NetworkClient::IsConnected() const
 {
     return sock != INVALID_SOCKET;
 }
 
-// [11.3] 패킷을 저장만 한다. 실제 send()는 다음에 만들 FlushSendBuffer가 담당한다.
 // 호출자는 첫 바이트(size)만큼 유효한 protocol.h 패킷을 전달한다.
 bool NetworkClient::QueuePacket(const void* packet)
 {
     if (!IsConnected() || packet == nullptr) return false;
 
-    // 바이트 단위로 읽기 위해 포인터를 변환한다. 첫 바이트가 헤더 포함 전체 길이다.
     const unsigned char* bytes = static_cast<const unsigned char*>(packet);
     const unsigned char packetSize = bytes[0];
     if (packetSize < sizeof(PacketHeader)) return false;
-    // packetSize가 1바이트이므로 최대 255까지 표현된다.
 
     sendBuffer.insert(sendBuffer.end(), bytes, bytes + packetSize);
     return true;
 }
 
-// [11.3] QueuePacket에 저장되어있는 패킷들(sendBuffer)를 send()에 넘긴다.
 NET_RESULT NetworkClient::FlushSendBuffer()
 {
     if (!IsConnected()) return NET_CLOSED;
     if (connecting) return NET_WOULD_BLOCK;
 
     while (!sendBuffer.empty()) {
-        //목적은 send()가 요구하는 int 타입으로 바이트 수를 맞추는 것
-        const std::size_t maxSendSize = std::numeric_limits<int>::max(); // 32비트 int의 최댓값은 2,147,483,647
+        const std::size_t maxSendSize = std::numeric_limits<int>::max();
         const int sendSize = static_cast<int>(std::min(sendBuffer.size(), maxSendSize));
         const int sent = send(sock, reinterpret_cast<const char*>(sendBuffer.data()), sendSize, 0);
 
         if (sent == SOCKET_ERROR) {
             const int error = WSAGetLastError();
-            //송신할 여유가 부족하면 send()가 SOCKET_ERROR를 반환하고 오류 코드가 WSAEWOULDBLOCK이 될 수 있다.
             // 지금 보낼 수 없으면 남은 데이터를 그대로 두고 다음 호출에서 다시 시도한다.
             if (error == WSAEWOULDBLOCK) return NET_WOULD_BLOCK;
 
@@ -123,13 +113,12 @@ NET_RESULT NetworkClient::FlushSendBuffer()
         if (sent == 0) return NET_CLOSED;
 
         // 일부만 처리됐다면 그 부분만 지운다. 나머지는 반복해서 전송을 시도한다.
-        sendBuffer.erase(sendBuffer.begin(), sendBuffer.begin() + sent); // 처음부터 sent 직전까지
+        sendBuffer.erase(sendBuffer.begin(), sendBuffer.begin() + sent);
     }
 
     return NET_OK;
 }
 
-// [11.2] 서버 연결만 끊는다. Winsock은 유지하므로 다시 연결할 수 있다.
 NET_RESULT NetworkClient::PollConnect()
 {
     if (!connecting) return IsConnected() ? NET_OK : NET_CLOSED;
@@ -157,6 +146,7 @@ NET_RESULT NetworkClient::PollConnect()
     return NET_WOULD_BLOCK;
 }
 
+// 서버 연결을 끊고 Winsock은 유지해 다시 연결할 수 있게 한다.
 void NetworkClient::Disconnect()
 {
     connecting = false;
@@ -164,13 +154,11 @@ void NetworkClient::Disconnect()
         closesocket(sock);
         sock = INVALID_SOCKET;
     }
-    sendBuffer.clear(); // [11.3] 이전 연결의 미전송 요청을 다음 연결에 남기지 않는다.
-    recvBuffer.clear(); // [11.3] 이전 연결의 수신 바이트를 다음 연결에 남기지 않는다.
+    sendBuffer.clear();
+    recvBuffer.clear();
     recvReadOffset = 0;
 }
 
-// [11.2] 연결을 끊고 Windows 소켓 사용을 마무리한다.
-// 이후 GameClient의 종료 흐름에서 호출한다. 현재 게임 Main/OnExit에는 아직 연결하지 않는다.
 void NetworkClient::Shutdown()
 {
     Disconnect();
@@ -180,27 +168,25 @@ void NetworkClient::Shutdown()
     }
 }
 
-// [11.3] 서버에서 도착한 데이터를 읽어서, 나중에 사용할 수 있도록 recvBuffer에 모아 두는 함수
 NET_RESULT NetworkClient::ReceiveData()
 {
     if (!IsConnected()) return NET_CLOSED;
     if (connecting) return NET_WOULD_BLOCK;
 
-    // [11.3] 앞에서 이미 읽은 바이트는 수신을 시작할 때 한 번에 지운다.
+    // 앞에서 이미 읽은 바이트는 수신을 시작할 때 한 번에 지운다.
     if (recvReadOffset != 0) {
         recvBuffer.erase(recvBuffer.begin(), recvBuffer.begin() + recvReadOffset);
         recvReadOffset = 0;
     }
 
     unsigned char buffer[4096];
-    bool receivedAny = false; //이번 호출에서 데이터를 받았는지 기록한다.
+    bool receivedAny = false;
 
-    while (true) { //지금 받을 데이터가 없을 때까지 반복한다.
+    while (true) {
         const int received = recv(sock, reinterpret_cast<char*>(buffer), static_cast<int>(sizeof(buffer)), 0);
 
         if (received == SOCKET_ERROR) {
             const int error = WSAGetLastError();
-            //도착한 데이터가 없으면 기다리지 않고 돌아간다.
             if (error == WSAEWOULDBLOCK) {
                 if (receivedAny) {
                     return NET_OK;
@@ -213,14 +199,11 @@ NET_RESULT NetworkClient::ReceiveData()
         }
         if (received == 0) return NET_CLOSED; //서버의 정상적인 연결 종료
 
-        //실제로 받은 바이트만 기존 수신 데이터 뒤에 붙인다.
         recvBuffer.insert(recvBuffer.end(), buffer, buffer + received);
         receivedAny = true;
     }
 }
 
-// [11.4] recvBuffer에 모아 둔 데이터에서 끝까지 도착한 패킷 하나를 꺼낸다
-// out은 꺼낸 패킷을 담아 줄 배열의 주소.
 NET_RESULT NetworkClient::ExtractPacket(unsigned char* out)
 {
     if (out == nullptr) return NET_ERROR;
@@ -234,7 +217,6 @@ NET_RESULT NetworkClient::ExtractPacket(unsigned char* out)
     // 전체 길이만큼 도착하지 않았다면 지우지 않고 다음 데이터를 기다린다.
     if (available < packetSize) return NET_WOULD_BLOCK;
 
-    // [11.4] 패킷만 복사하고, 다음 패킷을 읽을 위치로 옮긴다.
     std::copy_n(recvBuffer.data() + recvReadOffset, packetSize, out);
     recvReadOffset += packetSize;
     return NET_OK;

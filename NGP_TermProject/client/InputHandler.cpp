@@ -1,6 +1,6 @@
 ﻿#include "InputHandler.h"
 
-#include "GameClient.h" // [11.6] 현재 상태 확인과 로그인 요청에 사용한다.
+#include "GameClient.h"
 #include <gl/freeglut.h>
 #include <cstring>
 
@@ -15,7 +15,6 @@ namespace {
         }
     }
 }
-// [11.6] 글자는 추가하고, Backspace는 삭제하고, Enter는 로그인 요청을 보낸다.
 void InputHandler::OnKeyDown(unsigned char key)
 {
     if (game == nullptr) return;
@@ -24,16 +23,14 @@ void InputHandler::OnKeyDown(unsigned char key)
         return;
     }
 
-    // [11.12] 대기실에서 Esc를 누르면 퇴장 요청을 등록한다.
     if (game->GetState() == CLIENT_ROOM) {
-        if (key != 27) return; // Esc
+        if (key != 27) return; // Esc 키
         C2S_LeaveRoom request{};
         request.type = C2S_LEAVE_ROOM;
         game->QueueRequest(&request, sizeof(request));
         return;
     }
 
-    // [11.11] 로비에서는 Enter로 현재 선택한 방의 입장을 요청한다.
     if (game->GetState() == CLIENT_LOBBY) {
         if (key != '\r') return;
         const int roomIndex = game->GetSelectedRoomIndex();
@@ -42,7 +39,7 @@ void InputHandler::OnKeyDown(unsigned char key)
 
         C2S_JoinRoom request{};
         request.type = C2S_JOIN_ROOM;
-        request.room_id = room->room_id; // [11.11] 서버가 보낸 실제 방 번호를 사용한다.
+        request.room_id = room->room_id;
         game->QueueRequest(&request, sizeof(request));
         return;
     }
@@ -56,9 +53,8 @@ void InputHandler::OnKeyDown(unsigned char key)
         serverAddressSelected = true;
         return;
     }
-    if (key == '\r') { // Enter
+    if (key == '\r') { // Enter 키
         if (!game->SetServerAddress(serverAddress)) return;
-        // 실패해도 닉네임을 유지한다. 고친 뒤 Enter를 누르면 다시 요청할 수 있다.
         if (!game->RequestLogin(nameBuffer)) return;
         // 요청 등록 성공은 로그인 성공이 아니다. 상태 변경은 서버 응답에서 한다.
         return;
@@ -84,7 +80,7 @@ void InputHandler::OnKeyDown(unsigned char key)
         return;
     }
 
-    if (key == '\b') { // Backspace
+    if (key == '\b') { // Backspace 키
         if (nameLength > 0) {
             --nameLength;
             nameBuffer[nameLength] = '\0';
@@ -92,7 +88,6 @@ void InputHandler::OnKeyDown(unsigned char key)
         return;
     }
 
-    // 영문과 숫자만 받으며, 마지막 한 칸은 널 문자용으로 남긴다.
     if ((key >= 'A' && key <= 'Z') ||
         (key >= 'a' && key <= 'z') ||
         (key >= '0' && key <= '9')) {
@@ -110,12 +105,10 @@ void InputHandler::OnKeyUp(unsigned char key)
     moveKeys = static_cast<unsigned char>(moveKeys & ~MovementBit(key));
 }
 
-// [11.20] 왼쪽 버튼을 누르면 차징하고, 떼면 던지기를 요청한다.
 void InputHandler::OnMouse(int button, int state)
 {
     if (game == nullptr || game->GetState() != CLIENT_PLAYING) return;
 
-    // [11.27] 오른쪽 버튼을 누르면 갖고 있는 아이템의 사용을 요청한다.
     if (button == GLUT_RIGHT_BUTTON && state == GLUT_DOWN) {
         C2S_UseItem request{};
         if (!game->TryGetHeldItem(request.item)) return;
@@ -127,21 +120,21 @@ void InputHandler::OnMouse(int button, int state)
     if (button != GLUT_LEFT_BUTTON) return;
 
     if (state == GLUT_DOWN) {
-        if (attackPressed) return; // 이미 차징을 등록했으면 같은 요청을 보내지 않는다.
+        if (attackPressed) return;
         if (std::chrono::steady_clock::now() - lastThrowTime < std::chrono::milliseconds(300)) return;
 
         C2S_ChargeStart request{};
         request.type = C2S_CHARGE_START;
         if (game->QueueRequest(&request, sizeof(request))) {
             attackPressed = true;
-            chargeStartTime = std::chrono::steady_clock::now(); // [11.24] 조준점에 쓸 시작 시간
+            chargeStartTime = std::chrono::steady_clock::now();
         }
         return;
     }
 
     if (state != GLUT_UP || !attackPressed) return;
 
-    attackPressed = false; // 버튼을 뗐으므로 다음 클릭을 받을 수 있게 한다.
+    attackPressed = false;
     C2S_Throw request{};
     request.type = C2S_THROW;
     if (game->QueueRequest(&request, sizeof(request))) lastThrowTime = std::chrono::steady_clock::now();
@@ -172,7 +165,7 @@ void InputHandler::SetServerAddress(const char* address)
     serverAddressSelected = false;
 }
 
-// [11.6] 이전 입력이 다음까지 남지 않게 한다. 닉네임과 요청 대상은 유지한다.
+// 이전 입력이 다음까지 남지 않게 한다. 닉네임과 요청 대상은 유지한다.
 void InputHandler::Reset()
 {
     moveKeys = 0;

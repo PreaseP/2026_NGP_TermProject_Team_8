@@ -1,4 +1,4 @@
-#include "NetworkServer.h"
+﻿#include "NetworkServer.h"
 
 #include <climits>
 #include <cstdio>
@@ -279,7 +279,7 @@ void NetworkServer::DisconnectClient(NetSession* session)
 			std::fprintf(stderr, "Deferred disconnect for session %d.\n", event.sessionId);
 	}
 
-	// [12.06] Keep the session ID and slot until the disconnect event is queued.
+	// 연결 종료 이벤트를 큐에 넣을 때까지 세션 ID와 슬롯을 유지한다.
 	if (eventQueued)
 		*session = NetSession{};
 }

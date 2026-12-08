@@ -13,7 +13,7 @@ Snow::~Snow()
     cleanup();
 }
 
-// [OnExit 6] Shared by OnExit and the destructor; reset IDs to prevent double deletion.
+// OnExit와 소멸자에서 함께 호출하므로 ID를 초기화해 중복 해제를 막는다.
 void Snow::cleanup()
 {
     if (vao != 0) {
@@ -41,7 +41,6 @@ void Snow::loadTexture() const
     glGenTextures(1, &textureID);
     glBindTexture(GL_TEXTURE_2D, textureID);
 
-    // 텍스처 파라미터 설정
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_LINEAR);
@@ -79,7 +78,7 @@ void Snow::loadTexture() const
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
-// [11.26] 그릴 눈 벽의 위치나 높이가 바뀔 때만 모양을 다시 만든다.
+// 그릴 눈 벽의 위치나 높이가 바뀔 때만 모양을 다시 만든다.
 void Snow::setWallVisuals(std::vector<SnowWallVisual> walls)
 {
     if (wallVisuals == walls) return;
@@ -119,7 +118,6 @@ void Snow::updateBuffers() const
         }
     };
 
-    // [11.26] 경기에서 받은 중심과 표시 높이로 기존 눈 블록을 만든다.
     for (const SnowWallVisual& wall : wallVisuals) {
         generateSnowBlock(wall.center.x, wall.center.y, wall.center.z,
             BLOCK_SIZE, wall.height, BLOCK_SIZE,
@@ -137,28 +135,24 @@ void Snow::updateBuffers() const
     if (totalVertexCount > 0) {
         glBindVertexArray(vao);
 
-        // 버텍스 위치 데이터
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
         glBufferData(GL_ARRAY_BUFFER, allVertices.size() * sizeof(glm::vec3),
             allVertices.data(), GL_STATIC_DRAW);
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), (void*)0);
 
-        // 법선 데이터
         glBindBuffer(GL_ARRAY_BUFFER, nbo);
         glBufferData(GL_ARRAY_BUFFER, allNormals.size() * sizeof(glm::vec3),
             allNormals.data(), GL_STATIC_DRAW);
         glEnableVertexAttribArray(1);
         glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), (void*)0);
 
-        // 텍스처 좌표 데이터
         glBindBuffer(GL_ARRAY_BUFFER, tbo);
         glBufferData(GL_ARRAY_BUFFER, allTexCoords.size() * sizeof(glm::vec2),
             allTexCoords.data(), GL_STATIC_DRAW);
         glEnableVertexAttribArray(2);
         glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(glm::vec2), (void*)0);
 
-        // 알파 값 데이터
         glBindBuffer(GL_ARRAY_BUFFER, alphaVBO);
         glBufferData(GL_ARRAY_BUFFER, allAlphas.size() * sizeof(float),
             allAlphas.data(), GL_STATIC_DRAW);

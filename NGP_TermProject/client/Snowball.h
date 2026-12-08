@@ -27,6 +27,6 @@ public:
     void render(GLuint shaderProgram, const glm::vec3& color = glm::vec3(1.0f, 1.0f, 1.0f),
         GLuint texture = 0) const;
 
-    // [11.23] 화면에 그릴 위치를 지정한다.
+    // 화면에 그릴 위치를 지정한다.
     void setPosition(const glm::vec3& pos) { position = pos; }
 };

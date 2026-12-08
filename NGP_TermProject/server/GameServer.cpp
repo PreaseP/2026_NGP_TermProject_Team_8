@@ -90,7 +90,6 @@ void GameServer::ProcessRecvEvents()
     }
 }
 
-// 패킷 종류별 정상 크기. 클라이언트가 보내는 종류가 아니면 0.
 static int ExpectedClientPacketSize(PACKET_TYPE type)
 {
     switch (type) {
@@ -234,7 +233,6 @@ void GameServer::HandleLogin(GameSession* session, const C2S_Login& packet)
         return;
     }
 
-    // 클라이언트가 보낸 이름은 널 문자로 끝나지 않을 수 있어 복사해서 끝을 막는다.
     char name[MAX_NAME_LEN];
     memcpy(name, packet.name, MAX_NAME_LEN);
     name[MAX_NAME_LEN - 1] = '\0';
@@ -267,7 +265,6 @@ void GameServer::HandleLogin(GameSession* session, const C2S_Login& packet)
 
 void GameServer::HandleJoinRoom(GameSession* session, const C2S_JoinRoom& packet)
 {
-    // 이미 방에 있으면 새 입장 요청은 무시한다.
     if (session->roomId != INVALID_ID)
         return;
 
@@ -318,7 +315,6 @@ void GameServer::HandleJoinRoom(GameSession* session, const C2S_JoinRoom& packet
     result.my_slot = static_cast<unsigned char>(slot);
     SendPacket(session->sessionId, &result);
 
-    // 방 안 사람에게는 방 정보를, 로비에 남은 사람에게는 바뀐 방 목록을 보낸다.
     rooms[packet.room_id].SendRoomInfo();
     SendRoomList(INVALID_ID);
 }
@@ -364,7 +360,7 @@ void GameServer::SendPacket(int sessionId, const void* packet, bool closeAfterSe
         return;
     }
 
-    // [12.06] 큐가 가득 차면 자리가 빌 때까지 재시도한다.
+    // 큐가 가득 차면 자리가 빌 때까지 재시도한다.
     while (!server.sendQueue->Enqueue(request, closeAfterSend)) {
         if (WaitForSingleObject(server.stopEvent, 1) != WAIT_TIMEOUT)
             return;

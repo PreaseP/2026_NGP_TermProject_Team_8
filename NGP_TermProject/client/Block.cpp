@@ -115,13 +115,11 @@ void Block::loadTexture() const
     if (texture == 0) return;
     glBindTexture(GL_TEXTURE_2D, texture);
 
-    // 텍스처 파라미터 설정
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 
-    // 이미지 로드
     int width, height, channels;
     stbi_set_flip_vertically_on_load(true);
     unsigned char* data = stbi_load(texturePath.c_str(), &width, &height, &channels, 0);
@@ -135,7 +133,7 @@ void Block::loadTexture() const
         else if (channels == 4)
             format = GL_RGBA;
         else
-            format = GL_RGB; // 기본값
+            format = GL_RGB;
 
         glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, format, GL_UNSIGNED_BYTE, data);
         glGenerateMipmap(GL_TEXTURE_2D);
@@ -144,7 +142,6 @@ void Block::loadTexture() const
     }
     else {
         std::cerr << "텍스처 로드 실패: " << texturePath << std::endl;
-        // 기본 텍스처 생성
         unsigned char whitePixel[3] = {255, 255, 255};
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 1, 1, 0, GL_RGB, GL_UNSIGNED_BYTE, whitePixel);
     }
@@ -163,77 +160,69 @@ void Block::initialize() const
         glDeleteBuffers(1, &tbo);
     }
 
-    // 큐브 버텍스 생성
     float half = size / 2.0f;
     std::vector<glm::vec3> vertices = {
-        // Front face
+        // 앞면
         {-half, -half, +half}, {+half, -half, +half}, {+half, +half, +half},
         {+half, +half, +half}, {-half, +half, +half}, {-half, -half, +half},
         
-        // Back face  
+        // 뒷면
         {+half, -half, -half}, {-half, -half, -half}, {-half, +half, -half},
         {-half, +half, -half}, {+half, +half, -half}, {+half, -half, -half},
         
-        // Left face
+        // 왼쪽 면
         {-half, -half, -half}, {-half, -half, +half}, {-half, +half, +half},
         {-half, +half, +half}, {-half, +half, -half}, {-half, -half, -half},
         
-        // Right face
+        // 오른쪽 면
         {+half, -half, +half}, {+half, -half, -half}, {+half, +half, -half},
         {+half, +half, -half}, {+half, +half, +half}, {+half, -half, +half},
         
-        // Top face
+        // 윗면
         {-half, +half, +half}, {+half, +half, +half}, {+half, +half, -half},
         {+half, +half, -half}, {-half, +half, -half}, {-half, +half, +half},
         
-        // Bottom face
+        // 아랫면
         {-half, -half, -half}, {+half, -half, -half}, {+half, -half, +half},
         {+half, -half, +half}, {-half, -half, +half}, {-half, -half, -half}
     };
 
     std::vector<glm::vec3> normals = {
-        // Front
         {0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0, 0, 1}, {0, 0, 1},
-        // Back
         {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1},
-        // Left
         {-1, 0, 0}, {-1, 0, 0}, {-1, 0, 0}, {-1, 0, 0}, {-1, 0, 0}, {-1, 0, 0},
-        // Right
         {1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0},
-        // Top
         {0, 1, 0}, {0, 1, 0}, {0, 1, 0}, {0, 1, 0}, {0, 1, 0}, {0, 1, 0},
-        // Bottom
         {0, -1, 0}, {0, -1, 0}, {0, -1, 0}, {0, -1, 0}, {0, -1, 0}, {0, -1, 0}
     };
 
     // 텍스처 좌표
     std::vector<glm::vec2> texCoords = {
-        // Front face
+        // 앞면
         {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f},
         {1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f},
         
-        // Back face
+        // 뒷면
         {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f},
         {1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f},
         
-        // Left face
+        // 왼쪽 면
         {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f},
         {1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f},
         
-        // Right face
+        // 오른쪽 면
         {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f},
         {1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f},
         
-        // Top face
+        // 윗면
         {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f},
         {1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f},
         
-        // Bottom face
+        // 아랫면
         {0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f},
         {1.0f, 1.0f}, {0.0f, 1.0f}, {0.0f, 0.0f}
     };
 
-    // 버퍼 생성
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
     glGenBuffers(1, &nbo);
@@ -241,19 +230,16 @@ void Block::initialize() const
 
     glBindVertexArray(vao);
 
-    // 버텍스 위치 데이터
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(glm::vec3), vertices.data(), GL_STATIC_DRAW);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), (void*)0);
 
-    // 법선 데이터
     glBindBuffer(GL_ARRAY_BUFFER, nbo);
     glBufferData(GL_ARRAY_BUFFER, normals.size() * sizeof(glm::vec3), normals.data(), GL_STATIC_DRAW);
     glEnableVertexAttribArray(1);
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), (void*)0);
 
-    // 텍스처 좌표 데이터
     glBindBuffer(GL_ARRAY_BUFFER, tbo);
     glBufferData(GL_ARRAY_BUFFER, texCoords.size() * sizeof(glm::vec2), texCoords.data(), GL_STATIC_DRAW);
     glEnableVertexAttribArray(2);

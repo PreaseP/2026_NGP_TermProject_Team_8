@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include <gl/glew.h>
 #include <gl/glm/glm.hpp>
 #include <gl/glm/ext.hpp>
@@ -45,7 +45,7 @@ public:
     Snow(const std::string& texturePath = "snow.png");
     ~Snow();
 
-    // [OnExit 6] Release GL resources before the window is destroyed. Safe to repeat.
+    // 창을 닫기 전에 GL 자원을 해제한다. 여러 번 호출해도 안전하다.
     void cleanup();
 
     void setWallVisuals(std::vector<SnowWallVisual> walls);
