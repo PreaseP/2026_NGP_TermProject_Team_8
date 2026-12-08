@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "NetSession.h"
 
@@ -20,6 +20,6 @@ private:
 public:
 	bool Init(unsigned short port, RecvEventQueue* recvQueue, SendRequestQueue* sendQueue);
 	void RunLoop();
-	void Stop();
-	void Close();
+	void Stop(); // 네트워크 루프 종료를 요청한다.
+	void Close(); // 남은 전송을 시도한 뒤 소켓을 닫는다.
 };

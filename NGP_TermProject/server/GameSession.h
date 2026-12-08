@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "../common/Common.h"
 
 class GameSession {
@@ -8,5 +8,5 @@ public:
     bool loggedIn = false;
     char name[MAX_NAME_LEN] = {};
     int  roomId = INVALID_ID;
-    int  slot = INVALID_ID;
+    int  slot = INVALID_ID; // 방 안에서의 플레이어 자리 번호
 };

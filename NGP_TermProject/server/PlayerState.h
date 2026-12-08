@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "../common/Common.h"
 #include <windows.h>
 #include <glm/glm.hpp>
@@ -11,10 +11,10 @@ public:
     ARM_STATE      armState = ARM_IDLE;
     bool           charging = false;
     ULONGLONG      chargeStartMs = 0;
-    ULONGLONG      throwEndMs = 0;
+    ULONGLONG      throwEndMs = 0; // 던지기 자세를 끝낼 시각
     bool           shield = false;
     bool           powerUp = false;
     ITEM_TYPE      items[MAX_ITEMS] = {};
     int            itemCount = 0;
-    unsigned char  moveKeys = 0;
+    unsigned char  moveKeys = 0; // 현재 이동 입력의 비트 조합
 };

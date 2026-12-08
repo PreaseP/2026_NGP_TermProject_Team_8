@@ -29,5 +29,6 @@ public:
     void LeaveRoomInternal(GameSession* session); // 방 퇴장 처리
     GameSession* FindGameSession(int sessionId); // 연결 번호로 게임 세션 찾기
     void SendPacket(int sessionId, const void* packet, bool closeAfterSend = false); // 패킷 송신·연결 종료 요청 등록
+    // sessionId가 INVALID_ID이면 로비에 있는 모든 플레이어에게 보낸다.
     void SendRoomList(int sessionId);
 };

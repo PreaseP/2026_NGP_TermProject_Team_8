@@ -61,6 +61,7 @@ public:
     int GetPlayerCount() const; // 방 인원수 확인
     void SendRoomInfo() const; // 방 정보 전송
     bool StartGame(ULONGLONG now); // 시작 조건 확인 후 경기 시작
+    // 방을 결과 상태로 전환하고 승패를 알린다.
     void EndGame(int winnerSlot, END_REASON reason, ULONGLONG now);
     void ResetWorld(); // 눈덩이와 눈 벽 초기화
     void Broadcast(const void* packet) const; // 방 참가자 전원에게 패킷 전송
@@ -69,7 +70,7 @@ public:
     static bool WorldToGrid(float x, float z, int* gx, int* gz); // 월드 좌표를 맵 칸으로 변환
     bool IsBlockedByWall(const glm::vec3& pos, const glm::vec3& bbox) const; // 눈 벽에 막히는지 확인
     void Update(ULONGLONG now, float dt); // 경기 갱신 및 대기실 복귀
-    void ReturnToWaiting();
+    void ReturnToWaiting(); // 참가자는 유지한 채 경기 데이터와 캐릭터 선택을 초기화한다.
     void UpdateCharacters(ULONGLONG now, float dt); // 캐릭터 위치와 팔 자세 갱신
     void StartCharge(int slot, ULONGLONG now); // 눈덩이 차징 시작
     void ThrowSnowball(int slot, ULONGLONG now); // 차징에 따라 눈덩이 던지기
@@ -78,7 +79,7 @@ public:
     static bool CheckSnowballHit(const Snowball& snowball, const PlayerState& player); // 눈덩이 피격 판정
     void ApplyHit(int target, bool powered, ULONGLONG now); // 방어막과 피해 처리
     void RemoveSnowball(Snowball& snowball);
-    void AddSnowWall(int gx, int gz);
+    void AddSnowWall(int gx, int gz); // 해당 칸에 눈 벽을 만들거나 기존 벽을 높인다.
     void GiveRandomItem(int slot);
     void UseItem(int slot, ITEM_TYPE item);
 };

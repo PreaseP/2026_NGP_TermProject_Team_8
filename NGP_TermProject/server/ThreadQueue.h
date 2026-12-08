@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "../common/Common.h"
 
@@ -59,6 +59,7 @@ public:
 		DeleteCriticalSection(&lock);
 	}
 
+	// useReserve가 true이면 예비 칸도 사용한다.
 	bool Enqueue(const T& item, bool useReserve = false)
 	{
 		const int limit = useReserve ? Capacity : Capacity - Reserve;
