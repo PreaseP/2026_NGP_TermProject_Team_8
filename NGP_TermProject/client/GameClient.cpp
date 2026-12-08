@@ -673,7 +673,7 @@ void GameClient::ApplyWorldPacket(const unsigned char* packet)
 void GameClient::UpdateVisuals(float dt)
 {
     if (currentState != CLIENT_PLAYING) return;
-    constexpr float moveDuration = 0.033f;
+    constexpr float moveDuration = 0.1f;
     constexpr float wallHeightDuration = 1.5f; // [11.26] 기존 게임의 눈 벽 성장 시간이다.
     for (auto& entry : objects) {
         ClientObject& object = entry.second;
