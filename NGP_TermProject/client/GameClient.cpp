@@ -614,7 +614,6 @@ void GameClient::UpdateVisuals(float dt)
 {
     if (currentState != CLIENT_PLAYING) return;
     constexpr float moveDuration = 0.033f;
-    constexpr float localMoveDuration = 0.050f;
     constexpr float wallHeightDuration = 1.5f;
     for (auto& entry : objects) {
         ClientObject& object = entry.second;
@@ -628,9 +627,7 @@ void GameClient::UpdateVisuals(float dt)
             continue;
         }
 
-        const float duration = object.type == OBJ_CHARACTER && object.objectId == mySlot
-            ? localMoveDuration : moveDuration;
-        object.lerpT = glm::min(object.lerpT + dt / duration, 1.0f);
+        object.lerpT = glm::min(object.lerpT + dt / moveDuration, 1.0f);
         object.renderPos = glm::mix(object.prevPos, object.targetPos, object.lerpT);
     }
 }
